@@ -12,7 +12,7 @@
      request, so without this the very first paint is unstyled. This inline rule
      lands the loader's own colour on the first frame. -->
 <style>html,body{background:#FFFFFF;margin:0;}</style>
-<link rel="stylesheet" href="style.css?v=20261130f">
+<link rel="stylesheet" href="style.css?v=20261130i">
 <!-- [loading] the landing's own files start downloading with the page, alongside style.css - not only once app.js has
      arrived and asked for them (the boot loader waits for exactly these: app.js Assets, CRIT). http(s) only: on
      file:// a preload of a fetch() fails, and local files need no head start. -->
@@ -284,6 +284,7 @@
    "vo_is_t8": "assets/voiceover/vo_is_t8.ogg",
    "vo_is_t9": "assets/voiceover/vo_is_t9.ogg",
    "vo_landing": "assets/voiceover/vo_landing.ogg",
+   "vo_merge_ten": "assets/voiceover/vo_merge_ten.ogg",
    "vo_new_ten_q": "assets/voiceover/vo_new_ten_q.ogg",
    "vo_p1r_correct": "assets/voiceover/vo_p1r_correct.ogg",
    "vo_p1r_correct_late": "assets/voiceover/vo_p1r_correct_late.ogg",
@@ -370,6 +371,7 @@
    "vo_is_t8": "कुल 8 दहाई हैं, तो सही संख्या यह है।",
    "vo_is_t9": "कुल 9 दहाई हैं, तो सही संख्या यह है।",
    "vo_landing": "नमस्ते दोस्त! मैं हूँ स्विफ्टी! आज हम ऐसी संख्याओं को जोड़ना सीखेंगे, जिनमें इकाइयों से नई दहाई बनती है।",
+   "vo_merge_ten": "देखिए, 10 इकाइयाँ मिलकर 1 नई दहाई बनाती हैं, जो दहाई में जाती है।",
    "vo_new_ten_q": "ध्यान से देखिए, क्या इकाइयों से नई दहाई बन रही है?",
    "vo_p1r_correct": "शाबाश! 67 और 29 का जोड़ 96 है।",
    "vo_p1r_correct_late": "67 और 29 का जोड़ 96 है।",
@@ -546,6 +548,7 @@
     "o_sum": "vo_t3_o_sum",
     "ten_know": "vo_t3_know",
     "ten_tap": "vo_t1_tap",
+    "ten_made": "vo_t1_made",
     "ten_place": "vo_t3_place",
     "t_add": "vo_t2_t_add",
     "t_sum": "vo_t3_t_sum",
@@ -666,6 +669,7 @@
     "o_add": "vo_g1_o_add",
     "o_sum": "vo_g1r_o_sum",
     "ten_tap": "vo_g1r_tap",
+    "ten_made": "vo_t1_made",
     "ten_place": "vo_g1r_place",
     "t_add": "vo_g1r_t_add",
     "t_sum": "vo_g1r_t_sum",
@@ -736,7 +740,11 @@
     "reask": "vo_ask_pick",
     "tap_o": "vo_tap_o",
     "tap_t": "vo_tap_t",
+    "o_add": "vo_g1_o_add",
+    "t_add": "vo_g1r_t_add",
     "ten_tap": "vo_g1r_tap",
+    "ten_made": "vo_t1_made",
+    "ten_place": "vo_g1r_place",
     "ask": "vo_ask_pick2",
     "reveal": "vo_reveal_sum",
     "correct_late": "vo_g2r_correct_late"
@@ -791,7 +799,11 @@
     "reask": "vo_ask_pick",
     "tap_o": "vo_tap_o",
     "tap_t": "vo_tap_t",
+    "o_add": "vo_g1_o_add",
+    "t_add": "vo_g1r_t_add",
     "ten_tap": "vo_g1r_tap",
+    "ten_made": "vo_t1_made",
+    "ten_place": "vo_g1r_place",
     "ask": "vo_ask_pick2",
     "reveal": "vo_reveal_sum",
     "correct_late": "vo_g3r_correct_late"
@@ -846,7 +858,11 @@
     "reask": "vo_ask_type",
     "tap_o": "vo_tap_o",
     "tap_t": "vo_tap_t",
+    "o_add": "vo_g1_o_add",
+    "t_add": "vo_g1r_t_add",
     "ten_tap": "vo_g1r_tap",
+    "ten_made": "vo_t1_made",
+    "ten_place": "vo_g1r_place",
     "is_o": "vo_is_o2",
     "is_t": "vo_is_t9",
     "correct_late": "vo_g4r_correct_late"
@@ -1132,6 +1148,6 @@
 
 <!-- ============ ENGINE ============ -->
 <script src="swiftpal-bridge.js"></script>   <!-- [QA 01] host bridge: Android / iOS / web - must load before app.js -->
-<script src="app.js?v=20261130f"></script>
+<script src="app.js?v=20261130i"></script>
 </body>
 </html>

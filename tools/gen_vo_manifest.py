@@ -39,6 +39,12 @@ for s in CARD["slides"]:
         rows.append((s["id"], s["phase"], role, cid))
 for k in ("vo_idle_build_t", "vo_idle_build_o"):
     rows.append(("ANY", "-", "12 s build reminder", k))
+# new lines waiting for a recording: on their pages only once recorded (lessons.py), so listed here from the script
+PENDING = {"vo_merge_ten": ("P1-P3", "practice", "2nd help - as ten ones become the new ten (NEW, 2026-11-30)")}
+listed = {r[3] for r in rows}
+for cid in sorted(TEXT):
+    if cid not in listed and not dur(cid):
+        rows.append(PENDING.get(cid, ("-", "-", "new line")) + (cid,))
 
 wb = Workbook(); ws = wb.active; ws.title = "VO Manifest"
 head = ["Slide", "Phase", "Role", "Audio ID", "Hindi script (spoken exactly)", "Duration (s)", "Status"]

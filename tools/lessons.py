@@ -90,6 +90,7 @@ slides.append({
               "o_sum": vo("vo_t3_o_sum", "3 इकाई और 8 इकाई मिलाकर हुई, 11 इकाई।"),
               "ten_know": vo("vo_t3_know", "जैसा कि हम जानते है 10 इकाइयाँ मिलकर 1 दहाई बनाती हैं।"),
               "ten_tap": vo("vo_t1_tap", "इस बटन पर टैप करिए और दहाई बनाइए।"),
+              "ten_made": vo("vo_t1_made", "बहुत बढ़िया! 10 इकाइयों से 1 दहाई बन गई।"),   # (reused - page 1's line: user 2026-11-30)
               "ten_place": vo("vo_t3_place", "नई दहाई को दहाई की जगह रखते है।"),
               "t_add": vo("vo_t2_t_add", "अब दहाइयों को जोड़ते हैं।"),
               "t_sum": vo("vo_t3_t_sum", "2 दहाई, 1 दहाई और 1 नई दहाई मिलाकर हुईं 4 दहाइयाँ।"),
@@ -117,6 +118,7 @@ slides.append({
               "o_add": vo("vo_g1_o_add", "पहले इकाइयों को जोड़ते हैं।"),
               "o_sum": vo("vo_g1r_o_sum", "8 इकाई और 5 इकाई मिलाकर हुईं, 13 इकाइयाँ।"),
               "ten_tap": vo("vo_g1r_tap", "10 इकाइयों से 1 दहाई बनती है। इस बटन पर टैप करके दहाई बनाइए।"),
+              "ten_made": vo("vo_t1_made", "बहुत बढ़िया! 10 इकाइयों से 1 दहाई बन गई।"),   # (reused - page 1's line: user 2026-11-30)
               "ten_place": vo("vo_g1r_place", "नई दहाई को दहाई की जगह रखिए।"),
               "t_add": vo("vo_g1r_t_add", "अब दहाइयों को जोड़िए।"),
               "t_sum": vo("vo_g1r_t_sum", "2 दहाई, 1 दहाई और 1 नई दहाई मिलाकर हुईं 4 दहाइयाँ।"),
@@ -143,8 +145,13 @@ def pv_add(sid, a, b, answer, text, options=None):
           "correct": vo(f"vo_{low}r_correct", f"शाबाश! {a} और {b} का जोड़ {s} है।"),
           "reask": ASK_PICK if pick else ASK_TYPE}
     au.update(TAP)
+    # (user 2026-11-30: the page felt silent - G1's / page 1's lines, the same clips, no new recording)
+    au["o_add"] = vo("vo_g1_o_add", "पहले इकाइयों को जोड़ते हैं।")
+    au["t_add"] = vo("vo_g1r_t_add", "अब दहाइयों को जोड़िए।")
     if a % 10 + b % 10 >= 10:      # (the «दहाई बनाइए» button's line - G1's, the same clip: user 2026-11-30)
         au["ten_tap"] = vo("vo_g1r_tap", "10 इकाइयों से 1 दहाई बनती है। इस बटन पर टैप करके दहाई बनाइए।")
+        au["ten_made"] = vo("vo_t1_made", "बहुत बढ़िया! 10 इकाइयों से 1 दहाई बन गई।")
+        au["ten_place"] = vo("vo_g1r_place", "नई दहाई को दहाई की जगह रखिए।")
     if pick:
         au["ask"] = vo("vo_ask_pick2", "बहुत बढ़िया! अब सही जोड़ चुनिए।")
         au["reveal"] = vo("vo_reveal_sum", "सही जोड़ वाली संख्या यह है।")       # WA3 (File8's line - the deck names none)
@@ -167,7 +174,11 @@ def mental(sid, a, b, answer, text, options=None):
     au = {"prompt": ASK_PICK if pick else vo(f"vo_{low}r_prompt", f"{a} और {b} को जोड़िए और सही जोड़ टाइप करिए।"),
           "correct": vo(f"vo_{low}r_correct", f"शाबाश! {a} और {b} का जोड़ {s} है।"),
           "reask": ASK_PICK if pick else ASK_TYPE}
-    au["reveal"] = vo("vo_reveal_n", "सही संख्या यह है।")                       # WA3 (File8's line - the deck names none)
+    au["reveal"] = vo("vo_reveal_n", "सही संख्या यह है।")
+    # NEW (user 2026-11-30, the help's ~8s of silence): said as ten ones become the new ten - used once recorded (tools/build_vo.py --from)
+    MERGE = vo("vo_merge_ten", "देखिए, 10 इकाइयाँ मिलकर 1 नई दहाई बनाती हैं, जो दहाई में जाती है।")
+    if os.path.exists(os.path.join(ROOT, "assets", "voiceover", MERGE + ".ogg")):
+        au["merge"] = MERGE                       # WA3 (File8's line - the deck names none)
     if pick:   # WA1: the tables built + this line; WA2: the blocks merged + "ब्लॉक्स को गिनिए…"; WA3: the right card lit
         au["h1"] = vo("vo_new_ten_q", "ध्यान से देखिए, क्या इकाइयों से नई दहाई बन रही है?")
         au["h2"] = H_PICK

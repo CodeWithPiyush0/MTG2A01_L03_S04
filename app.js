@@ -608,7 +608,7 @@ function stopNudge(){
    would still overlap any button other than its own target it is not shown at all.
    References .slide-stage (the nudge's positioning context), not .stage (~140px header off). */
 const NH = { W:86, H:108, TIP_X:34.2, TIP_Y:15.8, GAP:8 };
-function placeNudge(el){
+function placeNudge(el, quiet){
   const nh = $("nudgeHand"), host = document.querySelector(".slide-stage");
   if(!el || !nh || !host || !el.getBoundingClientRect) return false;
   const r = el.getBoundingClientRect(), sw = host.getBoundingClientRect();
@@ -648,7 +648,7 @@ function placeNudge(el){
     /* only the BOTTOM is cut: the tap ripple (kit recipe 4) spreads up to ~55px above and around the box */
     nh.style.clipPath = "inset(-60px -60px " + Math.max(0, NH.H - keep).toFixed(1) + "px -60px)";
   }
-  if(!nh.classList.contains("show")) sfxNudge();   // QA checklist 2026-10-05: an encouraging SFX with every nudge
+  if(!nh.classList.contains("show") && !quiet) sfxNudge();   // QA checklist 2026-10-05: an encouraging SFX with every nudge (quiet: the hand only moving on - 2026-11-30)
   nh.classList.add("show");
   return true;
 }
@@ -873,9 +873,9 @@ function centerAllGlyphs(root){
    box it read as pointing at nothing, and its tap ripple broke out beside the target. Same hand, same clamping into
    the stage; the fingertip now lands on the target's lower part, where a finger would press it. */
 placeNudge = (function(base){
-  return function(el){
+  return function(el, quiet){
     const nh = $("nudgeHand"), host = document.querySelector(".slide-stage");
-    if(!el || !nh || !host || !el.getBoundingClientRect) return base(el);
+    if(!el || !nh || !host || !el.getBoundingClientRect) return base(el, quiet);
     const r = el.getBoundingClientRect(), sw = host.getBoundingClientRect();
     const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--scale")) || 1;
     const w = r.width / scale, h = r.height / scale, cx = (r.left - sw.left) / scale + w / 2;
@@ -884,7 +884,7 @@ placeNudge = (function(base){
     nh.style.left = Math.max(0, Math.min(stageW - NH.W, cx - NH.TIP_X)) + "px";
     nh.style.top = Math.max(0, Math.min(stageH - NH.H, tipY - NH.TIP_Y)) + "px";
     nh.style.clipPath = "";
-    if(!nh.classList.contains("show")) sfxNudge();
+    if(!nh.classList.contains("show") && !quiet) sfxNudge();   // (quiet: the hand only moving on to the next block - 2026-11-30)
     nh.classList.add("show");
     return true;
   };
@@ -1304,10 +1304,10 @@ Object.assign(PVK, (function(){
     ring(S, false);
     await Promise.all(ten.map((c, j)=> wait(j * 45).then(()=>{
       c.style.zIndex = 30; if(Math.abs(c._w - cw) > .5) K.resize(c, cw, cw * CUBE.ar, 560);
-      return glide(c, { x: rx, y: ry + (9 - j) * unit }, 560, true);
+      return glide(c, { x: rx, y: ry + (9 - j) * unit }, 560, true).then(()=> PVSFX.land());   // (each cube's knock as it lands - user 2026-11-30)
     })));
     await wait(140);
-    const rod = K.block(sc, "t", rx, ry, S.rH); newTen(rod); pop(rod);
+    const rod = K.block(sc, "t", rx, ry, S.rH); newTen(rod); pop(rod); PVSFX.magic();   // (the sparkle as the ten appears)
     ten.forEach(c =>{ c.classList.add("pv-gone"); setTimeout(()=> c.remove(), 400); });
     try{ playSfxFile("sfx_correct", 0.5); }catch(e){}
     S.laneRod = rod;
@@ -1388,7 +1388,7 @@ Object.assign(PVK, (function(){
       const tapLine = kind && C.has("tap_" + kind) ? "tap_" + kind : null;
       /* (lead review 2026-11-27: "jahan bhi pulsate kar rahe hain … hand nudge bhi ayega", every page) the hand on a block to
          tap while they pulse: as the step starts, on the next one after each tap, and again with the idle pulse */
-      const handOn = ()=>{ if(C.alive() && !fin && pool()[0]) placeNudge(pool()[0]); };
+      const handOn = quiet =>{ if(C.alive() && !fin && pool()[0]) placeNudge(pool()[0], quiet); };
       const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{ if(!C.alive() || fin) return;
         pool().forEach(b => K.repulse(b)); handOn();
         if(tapLine && !saying){ saying = true; C.say(tapLine).then(()=>{ saying = false; if(!fin) arm(); }, ()=>{}); return; }
@@ -1398,11 +1398,11 @@ Object.assign(PVK, (function(){
         b.classList.add("pv-tap");
         b.onclick = ()=>{
           if(!C.alive() || !b.classList.contains("pv-tap")) return;
-          stopNudge(); b.onclick = null; flying++;
+          stopNudge(); b.onclick = null; flying++; PVSFX.tap();                     // (its tap sound at once - user 2026-11-30)
           pool().forEach(x => x.classList.remove("pulse"));
           const A = from.find(T => T.list(b._kind).includes(b));
           K.transfer(b, A, S).then(()=>{ flying--; GameBus.emit("pv_block_moved", { slide_id: C.slide.id, kind: b._kind }); done(); });
-          setTimeout(handOn, 400); arm();
+          setTimeout(()=> handOn(true), 400); arm();
         };
       }));
       from.forEach(T => T.list(kind || "t").forEach(b => b.classList.add("pulse")));
@@ -2233,11 +2233,12 @@ Object.assign(PVK, (function(){
   /* the game moves them by itself (the help ladder's last step): the ones, then the tens - [pv regroup add] File10: ten
      ones in the sum row are ringed and become one new rod there (File7's makeTen), which goes into the tens column, the
      red 1 coming over the written sum's tens (W) - and then the tens */
-  async function autoMove(C, V, W){
+  async function autoMove(C, V, W, onTen){
     const [R0, R1, S] = V.rows;
     for(const kind of ["o", "t"]){ for(const R of [R0, R1]) for(const b of R.list(kind).slice()){ K.transfer(b, R, S, 560); await C.wait(kind === "o" ? 160 : 200); }
       await C.wait(600);
       if(kind === "o" && S.cubes.length >= 10){
+        const said = onTen ? onTen() : null;                                  // (the help's line as the ten forms - user 2026-11-30)
         K.ring(S, true); await C.wait(700);
         const rod = await K.makeTen(S); C.guard(); rod._row = "new";
         await C.wait(250);
@@ -2246,6 +2247,7 @@ Object.assign(PVK, (function(){
           rod.style.zIndex = 30; K.resize(rod, Cr.rW, Cr.rH, 620); await glide(rod, p, 620, true); rod.style.zIndex = ""; K.knock(); }
         else await K.putRod(S, rod);
         C.guard(); if(W) W.carry(); sfxPop(); await C.wait(450);
+        if(said) await said.catch(()=>{});
       }
       if(kind === "t" && V.carry) for(const b of V.carry.rods.slice()){ K.transfer(b, V.carry, S, 560); await C.wait(300); }   // (the carried ten comes down with the tens)
     }
@@ -2334,6 +2336,7 @@ Object.assign(PVK, (function(){
     if(o.tap) await C.cue(o.tap, (o.know ? [] : [[ct.r != null ? ct.r : .05, ringOn]]).concat([[ct.b != null ? ct.b : .5, btnOn]]));
     else { ringOn(); btnOn(); }
     const rod = await childMake(C, btn, S); C.guard();
+    if(C.has("ten_made")) await C.cue("ten_made", [[.15, ()=>{ K.sweep([rod], 0); K.beat([rod], 0); }]]);   // (page 1's line, reused - user 2026-11-30)
     await C.wait(250);
     if(V.canCarry){ await Promise.all([V.openCarry(500), W.place(W.cx, pvAddYs(V), W.h, 500)]); C.guard(); }
     if(V.carry) await placeCarry(C, rod, V, { say: o.place });
@@ -3139,12 +3142,12 @@ const PVModules = {
         K.show(V.el); V.lightRow(0); PVSFX.appear(); await C.wait(300); K.show(W.a); sfxPop();
         await digits(W.a, "r1");
         src = K.sources(sc, { x: V.x, W: V.W, G: V.G }, V.y + V.head + V.rowH + 16);
-        /* (user 2026-11-30: "the plus button will only show when user have to add block") Swiftee's 23 comes in block by block as
-           she says it - no + buttons; they come for the child's 18 */
-        const put = async (kind, n)=>{ for(let j = 0; j < n; j++){ R0.addBlock(kind); await C.wait(kind === "t" ? 420 : 300); } };
-        await Promise.all([C.say("tens"), C.wait(600).then(()=> put("t", A.t))]);
-        await Promise.all([C.say("ones"), C.wait(600).then(()=> put("o", A.o))]);
-        H.off(); V.lightRow(0, false);
+        /* Swiftee's 23 with the + buttons, her hand tapping them (user 2026-11-30: "show the plus button with hand nudge showing how its
+           been adding"); the buttons go after it and come back for the child's 18 */
+        src.show(); [src.t, src.o].forEach(g => g.classList.add("demo", "off"));
+        await Promise.all([C.say("tens"), C.wait(600).then(()=> K.demoAdd(C, H, src.t, R0, A.t, "t"))]);
+        await Promise.all([C.say("ones"), C.wait(600).then(()=> K.demoAdd(C, H, src.o, R0, A.o, "o"))]);
+        H.off(); V.lightRow(0, false); src.show(false);
         await grow(2); C.guard(); V.lightRow(1); K.show(W.b); sfxPop();
         await digits(W.b, "r2");
         [src.t, src.o].forEach(g => g.classList.remove("demo", "off", "pv-done"));
@@ -3234,9 +3237,11 @@ const PVModules = {
         const mk = null;
         await C.wait(250);
         await C.cue("prompt", [[(CU.prompt || { p: .45 }).p, plusIn]]);   // "35 और 25 को जोड़िए।": the "+" on "जोड़िए"
+        if(C.has("o_add")) await C.say("o_add");                          // («पहले इकाइयों को जोड़ते हैं।» - G1's, user 2026-11-30)
         await K.moveKind(C, V, "o");
-        if(s % 10 < d.a % 10) await K.regroup(C, V, W, { btn: mk || undefined, tap: C.has("ten_tap") ? "ten_tap" : null, bx: V.cx, by: V.y + V.H + 14 });   // («10 इकाइयों से 1 दहाई बनती है। इस बटन पर…» - user 2026-11-30)
+        if(s % 10 < d.a % 10) await K.regroup(C, V, W, { btn: mk || undefined, tap: C.has("ten_tap") ? "ten_tap" : null, place: C.has("ten_place") ? "ten_place" : null, bx: V.cx, by: V.y + V.H + 14 });   // («10 इकाइयों से 1 दहाई बनती है। इस बटन पर…», «नई दहाई को दहाई की जगह रखिए।» - user 2026-11-30)
         else if(mk) mk.remove();
+        if(C.has("t_add")) await C.say("t_add");                          // («अब दहाइयों को जोड़िए।» - G1's, user 2026-11-30)
         await K.moveKind(C, V, "t");
         if(d.answer === "numpad"){ await typeAll(); return; }
         GameBus.emit("pv_merge_done", { slide_id: slide.id });
@@ -3308,7 +3313,7 @@ const PVModules = {
         if(V && V.below) return V.below;
         await build(); hide(true);
         V.show(3); PVSFX.move(); await C.wait(450);
-        await K.autoMove(C, V, W); C.guard();
+        await K.autoMove(C, V, W, ()=> C.has("merge") ? C.say("merge") : null); C.guard();   // («देखिए, 10 इकाइयाँ मिलकर…» once recorded)
         const ty = pick ? 330 : 320;                                          // (the written sum + its carry badge clear of the band - user 2026-11-06)
         await K.soloSum(C, V, W, V.cx0, ty, true); C.guard();
         /* (lead review 2026-11-27 in File8: "sirf animation … below the table number nahi likha aana chahiye") no digit badges under

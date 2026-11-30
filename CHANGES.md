@@ -194,3 +194,23 @@ Verified in the browser (muted): every page 0 errors, standards mode; T3, G1, G2
 | 6 | P1: the cards overlapped the number box for a moment | ✅ | on the 1st wrong answer the cards go under the sum's place first, then the sum glides beside the table (they crossed it as it moved); measured every 40ms: 0px overlap |
 | 7 | Still translated | ✅ (verify on a fresh copy) | the page is now exactly as File8 in the browser: standards mode, `translate="no"` + `notranslate` on `<html>`, the `notranslate` meta in the head (before the «6» fix it fell outside the head). A copy that still translates is an old one: the browser's cached HTML or the deployed site (last deployed with the «6») |
 Verified in the browser (muted): every page 0 errors; T3 to its end (table 562-574 < → 599); G2 / G4 play `vo_g1r_tap` with the button; G4's keypad gap 38px; P1's first hint 0px overlap. Cache version `?v=20261130f`.
+
+# Round 7 — T3's demo, the sound effects (2026-11-30)
+| Asked | Status | How |
+|---|---|---|
+| T3: show the + buttons with the hand while Swiftee builds 23 | ✅ | back as before Round 5: the + box with Swiftee's hand tapping it (`demoAdd`), out after it, back for the child's 18 (Round 5's item 4 undone) |
+| "sfx for tapping blocks are missing … formation of blocks sfx … File8 has them" | ✅ | Measured in the browser: File10 played the same sounds as File8 on the same actions (only T3's demo had lost Swiftee's taps - Round 5). Made clearer: a tapped block's tap sound at once (`tapAcross` `PVSFX.tap` - the only sound was its landing knock 0.5s later); the hand moving on to the next block no longer rings the nudge chime each tap (`placeNudge(el, quiet)` - both definitions); the ten forming: a knock as each cube lands on the stack and the sparkle as the rod appears (`makeTen`). Per tap now: the tap + the landing knock; the ten: 13 sounds + the chime (was the chime only) |
+Verified in the browser (muted, sound calls counted): T3's demo with the + box and the hand; block taps, the make-ten; every page 0 errors. Cache version `?v=20261130h`.
+
+# Round 8 — VO where the pages were silent (2026-11-30)
+User: "use the existing VOs … give me the list of the VO that need to be newly generated".
+
+| Where | Line | Clip |
+|---|---|---|
+| G2-G4, before the ones are tapped | «पहले इकाइयों को जोड़ते हैं।» | reused - G1's `vo_g1_o_add` |
+| G2-G4, the «दहाई बनाइए» button (Round 6) | «10 इकाइयों से 1 दहाई बनती है। इस बटन पर टैप करके दहाई बनाइए।» | reused - G1's `vo_g1r_tap` |
+| T3, G1-G4, as the ten appears | «बहुत बढ़िया! 10 इकाइयों से 1 दहाई बन गई।» (the new ten beats) | reused - page 1's `vo_t1_made` |
+| G2-G4, the carry drag | «नई दहाई को दहाई की जगह रखिए।» | reused - G1's `vo_g1r_place` |
+| G2-G4, before the tens | «अब दहाइयों को जोड़िए।» | reused - G1's `vo_g1r_t_add` |
+| P1-P3's 2nd help, as ten ones become the new ten (~8s silent) | «देखिए, 10 इकाइयाँ मिलकर 1 नई दहाई बनाती हैं, जो दहाई में जाती है।» | **NEW - to record** (`vo_merge_ten`; on the pages once its clip is in - lessons.py) |
+The manifest lists `vo_merge_ten` as TO RECORD. Verified in the browser (muted, VO logged): G1, G2, G4, T3 play every line in order; every page 0 errors. Cache version `?v=20261130i`.
