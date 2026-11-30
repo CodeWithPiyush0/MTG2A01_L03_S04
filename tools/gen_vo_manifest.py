@@ -38,7 +38,7 @@ for s in CARD["slides"]:
     for role, cid in s.get("audio", {}).items():
         rows.append((s["id"], s["phase"], role, cid))
 for k in ("vo_idle_build_t", "vo_idle_build_o"):
-    rows.append(("ANY", "-", "7 s build reminder", k))
+    rows.append(("ANY", "-", "12 s build reminder", k))
 
 wb = Workbook(); ws = wb.active; ws.title = "VO Manifest"
 head = ["Slide", "Phase", "Role", "Audio ID", "Hindi script (spoken exactly)", "Duration (s)", "Status"]

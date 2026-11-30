@@ -1,4 +1,4 @@
-6<!doctype html>
+<!doctype html>
 <html lang="hi" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
@@ -12,7 +12,7 @@
      request, so without this the very first paint is unstyled. This inline rule
      lands the loader's own colour on the first frame. -->
 <style>html,body{background:#FFFFFF;margin:0;}</style>
-<link rel="stylesheet" href="style.css?v=20261112a">
+<link rel="stylesheet" href="style.css?v=20261130f">
 <!-- [loading] the landing's own files start downloading with the page, alongside style.css - not only once app.js has
      arrived and asked for them (the boot loader waits for exactly these: app.js Assets, CRIT). http(s) only: on
      file:// a preload of a fetch() fails, and local files need no head start. -->
@@ -169,9 +169,9 @@
    "rohan"
   ],
   "build": "addv",
-  "construct": "castle",
   "title_look": "wall",
   "title_paint": "meadow",
+  "construct": "castle",
   "walk": true,
   "pile": true,
   "start_at": 0,
@@ -179,11 +179,11 @@
   "b": 18,
   "beats": {
    "glide": 0.28,
-   "drop": 1.65,
-   "a": 3.38,
-   "b": 4.29,
-   "q": 5.4,
-   "cheer": 6.03,
+   "drop": 2.06,
+   "a": 4.15,
+   "b": 4.96,
+   "q": 5.93,
+   "cheer": 6.5,
    "end": 10.14
   },
   "kids": [
@@ -223,10 +223,10 @@
  },
  "scaffold_rules": {
   "nudge_timeout_ms": {
-   "tutorial": 7000,
-   "guided": 7000,
-   "practice": 7000,
-   "independent": 7000
+   "tutorial": 12000,
+   "guided": 12000,
+   "practice": 12000,
+   "independent": 12000
   },
   "max_attempts": 3
  },
@@ -438,21 +438,21 @@
     "n": 13,
     "cues": {
      "count": [
-      0.469,
-      0.515,
-      0.562,
-      0.617,
-      0.673,
-      0.738,
-      0.784,
-      0.84,
-      0.887,
-      0.933
+      0.373,
+      0.433,
+      0.497,
+      0.559,
+      0.625,
+      0.694,
+      0.744,
+      0.813,
+      0.877,
+      0.928
      ],
      "rest": [
-      0.614,
-      0.716,
-      0.818
+      0.53,
+      0.673,
+      0.832
      ],
      "total": {
       "t": 0.191,
@@ -470,7 +470,7 @@
    "phase": "tutorial",
    "eis": "iconic",
    "type": "STORY_ADD",
-   "prompt_hi": "कुल कितने ब्लॉक्स?",
+   "prompt_hi": "",
    "audio": {
     "a": "vo_t2s_a",
     "b": "vo_t2s_b",
@@ -558,7 +558,6 @@
     "a": 23,
     "b": 18,
     "demo": true,
-    "idle_hand": true,
     "cues": {
      "r1": {
       "t": 0.335,
@@ -569,8 +568,8 @@
       "o": 0.668
      },
      "go": {
-      "p": 0.376,
-      "s": 0.689
+      "p": 0.445,
+      "s": 0.716
      },
      "o_sum": {
       "a": 0.063,
@@ -596,9 +595,9 @@
       "b": 0.081
      },
      "done": {
-      "a": 0.174,
-      "b": 0.341,
-      "n": 0.659
+      "a": 0.332,
+      "b": 0.464,
+      "n": 0.716
      }
     }
    }
@@ -680,22 +679,20 @@
     "b": 15,
     "build": true,
     "answer": "none",
-    "idle_hand": true,
-    "place_idle": 5000,
     "cues": {
      "r1": {
-      "t": 0.186,
-      "o": 0.331,
-      "x": 0.512
+      "t": 0.161,
+      "o": 0.281,
+      "x": 0.546
      },
      "r2": {
-      "t": 0.186,
-      "o": 0.331,
-      "x": 0.512
+      "t": 0.167,
+      "o": 0.294,
+      "x": 0.57
      },
      "go": {
-      "p": 0.374,
-      "s": 0.693
+      "p": 0.475,
+      "s": 0.733
      },
      "o_sum": {
       "a": 0.061,
@@ -715,12 +712,12 @@
      },
      "ten_tap": {
       "r": 0.044,
-      "b": 0.539
+      "b": 0.56
      },
      "correct": {
-      "a": 0.173,
-      "b": 0.34,
-      "n": 0.661
+      "a": 0.316,
+      "b": 0.452,
+      "n": 0.712
      }
     }
    }
@@ -739,6 +736,7 @@
     "reask": "vo_ask_pick",
     "tap_o": "vo_tap_o",
     "tap_t": "vo_tap_t",
+    "ten_tap": "vo_g1r_tap",
     "ask": "vo_ask_pick2",
     "reveal": "vo_reveal_sum",
     "correct_late": "vo_g2r_correct_late"
@@ -749,7 +747,6 @@
     "build": false,
     "answer": "mcq",
     "prompt2": "संख्याएँ जोड़िए और सही संख्या चुनिए।",
-    "make_btn": true,
     "options": [
      50,
      60,
@@ -759,10 +756,14 @@
      "prompt": {
       "p": 0.664
      },
+     "ten_tap": {
+      "r": 0.044,
+      "b": 0.56
+     },
      "correct": {
-      "a": 0.207,
-      "b": 0.409,
-      "n": 0.702
+      "a": 0.377,
+      "b": 0.531,
+      "n": 0.755
      },
      "correct_late": {
       "a": 0.089,
@@ -790,6 +791,7 @@
     "reask": "vo_ask_pick",
     "tap_o": "vo_tap_o",
     "tap_t": "vo_tap_t",
+    "ten_tap": "vo_g1r_tap",
     "ask": "vo_ask_pick2",
     "reveal": "vo_reveal_sum",
     "correct_late": "vo_g3r_correct_late"
@@ -800,7 +802,6 @@
     "build": false,
     "answer": "mcq",
     "prompt2": "संख्याएँ जोड़िए और सही जोड़ चुनिए।",
-    "make_btn": true,
     "options": [
      9,
      72,
@@ -810,10 +811,14 @@
      "prompt": {
       "p": 0.668
      },
+     "ten_tap": {
+      "r": 0.044,
+      "b": 0.56
+     },
      "correct": {
-      "a": 0.206,
-      "b": 0.409,
-      "n": 0.704
+      "a": 0.365,
+      "b": 0.523,
+      "n": 0.753
      },
      "correct_late": {
       "a": 0.084,
@@ -841,6 +846,7 @@
     "reask": "vo_ask_type",
     "tap_o": "vo_tap_o",
     "tap_t": "vo_tap_t",
+    "ten_tap": "vo_g1r_tap",
     "is_o": "vo_is_o2",
     "is_t": "vo_is_t9",
     "correct_late": "vo_g4r_correct_late"
@@ -851,15 +857,18 @@
     "build": false,
     "answer": "numpad",
     "prompt2": "संख्याएँ जोड़िए और सही जोड़ टाइप करिए।",
-    "make_btn": true,
     "cues": {
      "prompt": {
       "p": 0.425
      },
+     "ten_tap": {
+      "r": 0.044,
+      "b": 0.56
+     },
      "correct": {
-      "a": 0.207,
-      "b": 0.409,
-      "n": 0.703
+      "a": 0.376,
+      "b": 0.53,
+      "n": 0.755
      },
      "correct_late": {
       "a": 0.087,
@@ -899,9 +908,9 @@
     ],
     "cues": {
      "correct": {
-      "a": 0.205,
-      "b": 0.409,
-      "n": 0.704
+      "a": 0.359,
+      "b": 0.519,
+      "n": 0.752
      },
      "correct_late": {
       "a": 0.082,
@@ -932,14 +941,18 @@
     "b": 34,
     "answer": "numpad",
     "cues": {
+     "prompt": {
+      "a": 0.058,
+      "b": 0.242
+     },
      "h2": {
       "t": 0.559,
       "o": 0.755
      },
      "correct": {
-      "a": 0.203,
-      "b": 0.408,
-      "n": 0.707
+      "a": 0.342,
+      "b": 0.508,
+      "n": 0.749
      },
      "correct_late": {
       "a": 0.076,
@@ -970,14 +983,18 @@
     "b": 66,
     "answer": "numpad",
     "cues": {
+     "prompt": {
+      "a": 0.062,
+      "b": 0.244
+     },
      "h2": {
       "t": 0.537,
       "o": 0.726
      },
      "correct": {
-      "a": 0.205,
-      "b": 0.409,
-      "n": 0.705
+      "a": 0.355,
+      "b": 0.516,
+      "n": 0.751
      },
      "correct_late": {
       "a": 0.08,
@@ -1115,6 +1132,6 @@
 
 <!-- ============ ENGINE ============ -->
 <script src="swiftpal-bridge.js"></script>   <!-- [QA 01] host bridge: Android / iOS / web - must load before app.js -->
-<script src="app.js?v=20261112a"></script>
+<script src="app.js?v=20261130f"></script>
 </body>
 </html>

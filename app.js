@@ -260,6 +260,11 @@ function setPlaying(on){
   // tut frame, so the in-card .tut-audio is the only visible affordance and must react to VO too).
   isPlaying=on;
   document.body.classList.toggle("vo-busy", !!on);   // user 2026-10-26: while a voice line plays nothing on the page takes a tap (style.css)
+  /* user 2026-11-20 (as File6, File4's logic): every speaker - the cover's, the header chip, the teaching card's - is greyed and takes
+     no tap while a voice plays (body.spk-busy), and stays so 0.7s after it stops, so it never flashes blue between two lines */
+  clearTimeout(setPlaying._spkT);
+  if(on) document.body.classList.add("spk-busy");
+  else setPlaying._spkT = setTimeout(()=>{ if(!isPlaying) document.body.classList.remove("spk-busy"); }, 700);
   bgmDuck();
   /* [QA 05] only the chip the audio is actually coming FROM animates, and only one at a time.
      It used to pulse every chip for every sound - option words, feedback, the count-aloud. */
@@ -345,11 +350,15 @@ function play(src, onEnd){
 /* playSfx(id): fire-and-forget sound effect that can overlap the spoken VO (does NOT touch
    currentAudio / the play() chain). Two pooled elements, reused - never one per call.
    Silently no-ops if the file is missing or playback is blocked. */
-const _sfxPool = [new Audio(), new Audio(), new Audio(), new Audio()]; let _sfxNext = 0;
+const _sfxPool = [new Audio(), new Audio(), new Audio(), new Audio(), new Audio(), new Audio()]; let _sfxNext = 0;
+/* (user 2026-11-30: "many sfx is not playing") a player that is not sounding first - a new sound never cuts one that is */
+const _sfxFree = ()=>{ for(let k = 0; k < _sfxPool.length; k++){ const a = _sfxPool[(_sfxNext + k) % _sfxPool.length];
+    if(a.paused || a.ended){ _sfxNext += k + 1; return a; } }
+  return _sfxPool[_sfxNext++ % _sfxPool.length]; };
 function playSfx(id, onEnd){
   if(!id) return;
   try{
-    const a = _sfxPool[_sfxNext++ % _sfxPool.length];
+    const a = _sfxFree();
     a.pause(); a.volume = 0.7; a.onended = onEnd ? ()=>{ a.onended = null; onEnd(); } : null;
     const f = "assets/voiceover/" + id + "." + AUDIO_EXT;
     a.onerror = ()=>{ a.onerror = null; if(/^blob:/.test(a.src)){ a.src = f; a.play().catch(()=>{}); } };   // blob: copy failed - the file, once
@@ -360,7 +369,7 @@ function playSfx(id, onEnd){
 /* ---------- game-feel: procedural SFX (no audio files) + success particle burst ----------
    WebAudio resumes on the first user tap (autoplay policy), so taps/answers always sound. */
 let _juiceAC = null;
-function _ac(){ if(!_juiceAC){ try{ _juiceAC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
+function _ac(){ if(window.__devMute) return null; if(!_juiceAC){ try{ _juiceAC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
   if(_juiceAC && _juiceAC.state === "suspended"){ try{ _juiceAC.resume(); }catch(e){} } return _juiceAC; }
 function _tone(freqs, type, dur, vol){ const c = _ac(); if(!c) return; const t0 = c.currentTime;
   freqs.forEach((f, i)=>{ const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f;
@@ -375,7 +384,7 @@ const sfxTap       = ()=> _tone([520], "sine", 0.09, 0.09);
 const SFX_DIR = "assets/sfx/";
 function playSfxFile(name, vol, fallback){
   try{
-    const a = _sfxPool[_sfxNext++ % _sfxPool.length];
+    const a = _sfxFree();
     a.pause(); a.volume = vol == null ? 0.8 : vol;
     const f = SFX_DIR + name + "." + AUDIO_EXT;
     /* its blob: copy failed (Assets): the file's own URL, once; the file itself failed: the procedural fallback */
@@ -391,7 +400,8 @@ const sfxWrongSoft = ()=> playSfxFile("sfx_wrong", 0.6, ()=> _tone([300, 235], "
 const sfxConfetti  = ()=> playSfxFile("sfx_confetti", 0.45);
 const sfxPlay      = ()=> playSfxFile("sfx_play", 0.9);
 const sfxNext      = ()=> playSfxFile("sfx_next", 0.9);   // the आगे tap (a disabled आगे fires no click, so no sound)
-const sfxNudge     = ()=> playSfxFile("sfx_nudge", 0.45);
+let _nudgeAt = 0;   // (one chime for a pulse of many blocks - it was one per block, all at once)
+const sfxNudge     = ()=>{ const t = performance.now(); if(t - _nudgeAt < 400) return; _nudgeAt = t; playSfxFile("sfx_nudge", 0.45); };
 /* background music: one looping element, started by the play tap (never before it), ducked under every VO clip,
    paused while the app is in the background. bgmFor(phase) picks the track: the practice game has its own. */
 /* 2026-10-07: bgm.ogg is the team's "Standard Background Music 2" (bouncy, seamless 4-min loop; "1" is an 18s lo-fi loop
@@ -567,8 +577,8 @@ function recordResult(slide, firstTry){
    target may be a CSS selector OR an element. Used ONLY for flow guidance
    (e.g. the "listen" button / prompt) — never to point at the correct answer. */
 /* QA checklist 2026-10-05: "inactivity nudges are activated after 7 seconds" - one value for every idle nudge in the
-   lesson (the card's nudge_timeout_ms, per phase, says the same) */
-const IDLE_MS = 7000;
+   lesson (the card's nudge_timeout_ms, per phase, says the same); lead review 2026-11-27: "increase it to double … 12 sec" */
+const IDLE_MS = 12000;
 function startNudge(slide, target){
   clearTimeout(state.nudgeTimer);
   if(!target) return;
@@ -988,7 +998,7 @@ const PVK = (function(){
   const pop = e =>{ if(!e) return; e.classList.remove("pv-pop"); void e.offsetWidth; e.classList.add("pv-pop");
     const end = ev =>{ if(!/^pv(Btn|Rod)?Pop$/.test(ev.animationName)) return; e.removeEventListener("animationend", end); e.classList.remove("pv-pop"); };
     e.addEventListener("animationend", end); };
-  const show = (e, on)=>{ if(!e) return; e.classList.toggle("pv-hide", on === false); if(on !== false) pop(e); };
+  const show = (e, on)=>{ if(!e) return; const was = e.classList.contains("pv-hide"); e.classList.toggle("pv-hide", on === false); if(on !== false && was) pop(e); };   // (only what was hidden pops in - an equation already up never blinks when the line changes; as File6, user 2026-11-20)
   /* the lateral buzz of the FLN kit (recipes 11/20): +-9px decaying, .4s, on `translate` */
   /* the decks' idle cue ("if idle, pulsate again"): the pulse restarts from its start, with the nudge chime - no hand
      (user 2026-10-15: match the decks; their hand nudges are only the answer counter's and the ghost drags) */
@@ -1115,8 +1125,11 @@ const PVK = (function(){
     const e = add(sc, "div", "pv-num " + (cls || ""), "height:" + px(h) + ";font-size:" + px(h * .7) + ";min-width:" + px(h * 1.55) + ";border-radius:" + px(h * .28));
     e.innerHTML = n == null ? "?" : numHTML(n); setXY(e, cx, y); e._n = n; return e;
   }
-  const lightDigit = (card, which, on)=>{ if(!card) return; const d = card.querySelector(which === "t" ? ".pv-dt" : ".pv-do");
-    if(d) d.classList.toggle(which === "t" ? "hl-t" : "hl-o", on !== false); };
+  /* (user 2026-11-20, as File6: the ones digit stayed lit to the end of its line - 1.6s against the tens' 1.1s) a digit lit with ms
+     goes off by itself after ms; an explicit off still turns it off at once */
+  const lightDigit = (card, which, on, ms)=>{ if(!card) return; const d = card.querySelector(which === "t" ? ".pv-dt" : ".pv-do");
+    if(!d) return; clearTimeout(d._hlT); d.classList.toggle(which === "t" ? "hl-t" : "hl-o", on !== false);
+    if(on !== false && ms) d._hlT = setTimeout(()=> d.classList.remove(which === "t" ? "hl-t" : "hl-o"), ms); };
   /* the equation row "a + b = ?" (one flex row, centred on cx) */
   /* ---- a dotted outline (the ten's ring, the drop target) with ONE dot missing: the gap travels round the shape a dot at a
      time while the dots stay put (review 2026-10-14). An SVG rect over the box: w x h its size, sw the line, r the corner,
@@ -1373,9 +1386,11 @@ Object.assign(PVK, (function(){
       /* the decks: "pulsate the blocks until all are tapped"; and the line for the kind to tap - "इकाई पर टैप करके जोड़िए।"
          (SME 2026-10-30: a VO after 7s of inactivity, by the pending step) */
       const tapLine = kind && C.has("tap_" + kind) ? "tap_" + kind : null;
+      /* (lead review 2026-11-27: "jahan bhi pulsate kar rahe hain … hand nudge bhi ayega", every page) the hand on a block to
+         tap while they pulse: as the step starts, on the next one after each tap, and again with the idle pulse */
+      const handOn = ()=>{ if(C.alive() && !fin && pool()[0]) placeNudge(pool()[0]); };
       const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{ if(!C.alive() || fin) return;
-        pool().forEach(b => K.repulse(b));
-        if(C.slide.data.idle_hand && pool()[0]) placeNudge(pool()[0]);   // (and the hand on one of them - T2 / G1 only, data.idle_hand: user 2026-11-05; a tap removes it)
+        pool().forEach(b => K.repulse(b)); handOn();
         if(tapLine && !saying){ saying = true; C.say(tapLine).then(()=>{ saying = false; if(!fin) arm(); }, ()=>{}); return; }
         arm(); }, idleMs()); };
       from.forEach(T => [...T.rods, ...T.cubes].forEach(b =>{
@@ -1387,12 +1402,12 @@ Object.assign(PVK, (function(){
           pool().forEach(x => x.classList.remove("pulse"));
           const A = from.find(T => T.list(b._kind).includes(b));
           K.transfer(b, A, S).then(()=>{ flying--; GameBus.emit("pv_block_moved", { slide_id: C.slide.id, kind: b._kind }); done(); });
-          arm();
+          setTimeout(handOn, 400); arm();
         };
       }));
       from.forEach(T => T.list(kind || "t").forEach(b => b.classList.add("pulse")));
       if(!kind) from.forEach(T => T.cubes.forEach(b => b.classList.add("pulse")));
-      arm();
+      arm(); setTimeout(handOn, 350);
     });
   }
   /* Swifty's hand taps every block of one kind across, one after another (PV_DEMO auto) */
@@ -1535,9 +1550,10 @@ Object.assign(PVK, (function(){
       /* a new order every time the page opens (user 2026-10-16: the right card was always in the same place) */
       /* user 2026-10-23: never the same order as the last visit to this page (a plain shuffle can repeat it) */
       const mix = ()=>{ const o = cfg.options.slice(); for(let i = o.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; };
-      const seen = mcq.last || (mcq.last = {}), was = seen[slide.id];
+      const seen = mcq.last || (mcq.last = {}), key = "mcqLast:" + (CARD.skill_code || "") + ":" + slide.id;
+      let was = seen[slide.id]; if(!was){ try{ was = localStorage.getItem(key) || undefined; }catch(e){} }   // (across reloads too - user 2026-11-30)
       let opts = mix(); for(let n = 0; n < 12 && was && opts.join() === was; n++) opts = mix();
-      seen[slide.id] = opts.join();
+      seen[slide.id] = opts.join(); try{ localStorage.setItem(key, opts.join()); }catch(e){}
       const els = opts.map(v =>{ const o = add(box, "button", "mq-opt"); o.type = "button"; o.textContent = devNumeral(v); o._v = v; return o; });
       const right = els.find(o => o._v === cfg.answer);
       let wrong = 0, busy = true, idleT = 0, layer3 = false, over = false;
@@ -1549,8 +1565,12 @@ Object.assign(PVK, (function(){
         ready(){ busy = false; arm(); },
         lock(){ layer3 = true; els.forEach(x =>{ if(x !== right){ x.classList.add("faded", "locked"); x.disabled = true; } });
           right.classList.add("hint-on"); K.softGlow(right); } };   // highlighted + the others faded (the decks' WA3) - no hand
+      /* (user 2026-11-20, lead review as File6: "pulse animation on options") after the idle time the cards still in play breathe (slow, small - .mq-opt.idle-pulse)
+         until one is tapped */
+      const idlePulse = on => els.forEach(x => x.classList.toggle("idle-pulse", !!on && !x.classList.contains("locked") && !x.classList.contains("pv-gone")));
       const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{
         if(!C.alive() || busy || over) return;
+        idlePulse(true);
         busy = true; C.say(cfg.reask || "ask").then(()=>{ busy = false; arm(); }, ()=>{}); }, IDLE_MS); };
       async function onWrong(o){
         wrong++; busy = true; clearTimeout(idleT);
@@ -1564,7 +1584,7 @@ Object.assign(PVK, (function(){
         if(C.alive() && !over){ busy = false; setSwMood("point"); arm(); }
       }
       async function onRight(o){
-        over = true; state.locked = true; busy = true; stopNudge(); clearTimeout(idleT);
+        over = true; state.locked = true; busy = true; stopNudge(); clearTimeout(idleT); idlePulse(false);
         o.classList.remove("hint-on"); o.classList.add("correct");
         els.forEach(x =>{ if(x !== o) x.classList.add("pv-gone"); });   // the other two go completely as the right one goes up (review 2026-10-14)
         try{ XAPI.send("question_answered", { slide_id: slide.id, type: slide.type, phase: slide.phase }, { is_correct: true, attempt: wrong + 1, score: wrong === 0 ? 1 : 0 }); }catch(e){}
@@ -1627,6 +1647,13 @@ Object.assign(PVK, (function(){
         if(ICON[k]){ b.innerHTML = ICON[k]; b.setAttribute("aria-label", k === "⌫" ? "मिटाएँ" : "जाँचें"); } else b.textContent = k;
         b._k = k; keys[k] = b; });
       const ok = keys["✓"];
+      /* [split] cfg.split (lead review 2026-11-27: "extract the same logic of keypad and keypad design from … File6"): File6's
+         numpad (MTG2A01_L03_S01's) on the written sum's own boxes (T._boxes(), the tens box then the ones box) - the ones box
+         first: it pulses, the digits-only pad opens beside it BY ITSELF (user 2026-11-27: "keypad should automatically open,
+         user should not be tapping on it"), a digit fills it and the pad goes; then the tens box the same; all in: checked
+         (no ⌫, no tick). 3rd layer: the pad opens with only that box's digit lit (no hand, as File6) */
+      const SPLIT = !!(cfg.split && T && T._boxes);
+      if(SPLIT){ pad.classList.add("pv-pad-digits"); T.classList.add("pv-split"); }
       /* the keypad never goes under the instruction band or off the screen (user 2026-11-05: "it gets hidden behind the
          instruction panel") - every placement is kept inside: below the band, above the bottom edge */
       const safe = (x, y)=>{ const sr = sc.getBoundingClientRect(), k = sr.width / (sc.offsetWidth || 1) || 1, band = document.querySelector(".prompt-band");
@@ -1637,6 +1664,9 @@ Object.assign(PVK, (function(){
       if(cfg.padAt) place(cfg.padAt.cx != null ? cfg.padAt.cx - pad.offsetWidth / 2 : cfg.padAt.x, cfg.padAt.y);
       else place(x0 + ansW + 40, cfg.y + 40 + ans.offsetHeight / 2 - pad.offsetHeight / 2);
       let typed = [], wrong = 0, busy = false, open = false, over = false, idleT = 0, guide = null, ready = false;
+      let vals = [], cur = 0, stepping = false, opened = false;                // [split] the boxes' digits; the box to fill (the ones first)
+      const sbx = ()=> SPLIT ? T._boxes() : [], nb = ()=> sbx().length;
+      const nextBox = ()=>{ for(let j = nb() - 1; j >= 0; j--) if(vals[j] == null) return j; return -1; };
       /* the written sum's two boxes fill from the ones (user 2026-10-29: "addition always starts from ones"): the first key
          goes into the ones box, the next into the tens; the keys to press (3rd help) come in that order too */
       /* cfg.ltr (File10 deck pages 10, 12, 13: "highlight the correct digit buttons in sequence (9, then 2)"): the boxes fill
@@ -1647,7 +1677,10 @@ Object.assign(PVK, (function(){
       const P = { ans, pad, place,
         rowY: (k = "0")=> pad.clientTop + keys[k].offsetTop + keys[k].offsetHeight / 2,   // (key k's row middle, from the pad's top - to centre that row on a box row)
         hide(on){ if(!T) ans.classList.toggle("pv-hide", on !== false); pad.classList.toggle("pv-hide", on !== false || !open); },
-        guideKeys(){ guide = 0; Object.values(keys).forEach(b => b.classList.add("locked")); lightKey(); } };
+        guideKeys(){ guide = 0; Object.values(keys).forEach(b => b.classList.add("locked")); if(SPLIT) lightSplit(); else lightKey(); } };
+      /* [split] the third layer: only the digit for the box to fill is live and lit */
+      const lightSplit = ()=>{ Object.values(keys).forEach(b =>{ b.classList.remove("hint-on"); b.classList.add("locked"); });
+        if(guide == null || over || cur < 0) return; const b = keys[digits[N - nb() + cur]]; if(b){ b.classList.remove("locked"); b.classList.add("hint-on"); } };
       /* the third layer: the right digit keys light one after the other, then the tick */
       /* every key locked but the one to tap now (user 2026-10-22: 45 - first only 4, then only 5, then the tick) */
       const lightKey = ()=>{ Object.values(keys).forEach(b =>{ b.classList.remove("hint-on"); if(guide != null) b.classList.add("locked"); });
@@ -1656,6 +1689,10 @@ Object.assign(PVK, (function(){
       /* the tick: dim until a digit is in, pulsing once the box holds the whole answer */
       const okState = ()=>{ ok.classList.toggle("off", !typed.length); ok.classList.toggle("pulse", typed.length >= N && !over && !busy); };
       const render = ()=>{ const full = typed.length >= N || over;
+        if(SPLIT){ sbx().forEach((b, j)=>{ const act = ready && !over && !busy && !stepping && j === cur && vals[j] == null;
+            b.innerHTML = vals[j] != null ? '<span class="pv-ch">' + vals[j] + '</span>' : act && open ? '<span class="pv-caret">|</span>' : "?";
+            b.classList.toggle("pv-qd", vals[j] == null); b.classList.toggle("pv-cur", act); b.classList.toggle("pv-pl-done", vals[j] != null); });
+          return; }
         if(T && !open && !typed.length){ if(ok) okState(); return; }          // (the "?" stays until the pad opens)
         if(boxes){ T._boxes().forEach((b, i, bx)=>{ const j = rtl ? bx.length - 1 - i : i, cur = open && !full && j === typed.length;   // the written sum's two boxes: a digit each, the ones first
             b.innerHTML = typed[j] != null ? '<span class="pv-ch">' + typed[j] + '</span>' : cur ? '<span class="pv-caret">|</span>' : "?";
@@ -1665,17 +1702,25 @@ Object.assign(PVK, (function(){
         slot.classList.toggle("on", open && !full); if(ok) okState(); };
       render();                                                    // the cursor shows from the start
       const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{ if(!C.alive() || busy || over) return;
-        if(!open) placeNudge(cfg.nudge || ans); else if(guide != null) lightKey(); else if(typed.length >= N) K.repulse(ok);   // the answer counter's hand (the decks); cfg.nudge: G4's one box (user 2026-11-02)
+        if(SPLIT){ if(stepping){ arm(); return; } if(guide != null) lightSplit(); else if(sbx()[cur]) K.repulse(sbx()[cur]); }   // (the keypad is open by itself: no hand on the box)
+        else if(!open){ if(C.slide.type === "MENTAL_ADD") K.repulse(cfg.nudge || ans); else placeNudge(cfg.nudge || ans); }   // (user 2026-11-20, lead review as File6: no hand on the practice pages, the box pulses)
+        else if(guide != null) lightKey(); else if(typed.length >= N) K.repulse(ok);   // the answer counter's hand (the decks); cfg.nudge: G4's one box (user 2026-11-02)
         busy = true; C.say(P.reask || cfg.reask || "prompt").then(()=>{ busy = false; arm(); }, ()=>{}); }, IDLE_MS); };
       const openPad = ()=>{ if(open || over) return; open = true; stopNudge(); pad.classList.remove("pv-hide"); pop(pad); ans.classList.add("open"); render(); arm();
-        if(cfg.onOpen) cfg.onOpen(P); };                              // (cfg.onOpen: the page moves things as the keypad comes - P2/P3, the game)
-      ans.onclick = ()=>{ if(!C.alive() || busy) return; if(!open) PVSFX.tap(); openPad(); };
-      P.open = openPad;
+        if(SPLIT && guide != null) lightSplit();
+        if(cfg.onOpen && !(SPLIT && opened)) cfg.onOpen(P); opened = true; };   // (cfg.onOpen: the page moves things as the keypad comes - P2/P3, the game; split: the 1st time only)
+      /* [split] the box to fill: it pulses and the pad comes in beside it by itself */
+      const cuePlace = ()=>{ cur = nextBox(); render(); if(cur < 0 || !C.alive() || over) return;
+        setTimeout(()=>{ if(C.alive() && ready && !open && !busy && !over && !stepping) openPad(); }, 260); };
+      ans.onclick = ()=>{ if(!C.alive() || busy) return; if(SPLIT){ if(ready && !open && !stepping) openPad(); return; } if(!open) PVSFX.tap(); openPad(); };
+      P.open = SPLIT ? ()=>{} : openPad;                                 // (split: it opens when its box's turn comes - P.ready)
       async function check(){
         busy = true; clearTimeout(idleT); stopNudge(); okState();
-        const v = (rtl ? typed.slice().reverse() : typed).join("");
+        const v = SPLIT ? vals.join("") : (rtl ? typed.slice().reverse() : typed).join("");
         if(v === String(cfg.answer)){
-          over = true; if(!cfg.keep) state.locked = true; ans.classList.add("ok"); Object.values(keys).forEach(b => b.classList.add("locked")); okState();
+          over = true; if(!cfg.keep) state.locked = true; Object.values(keys).forEach(b => b.classList.add("locked")); okState();
+          if(SPLIT){ render(); const bx = sbx(); for(let j = bx.length - 1; j >= 0; j--){ bx[j].classList.add("pv-okc"); await K.wait(260); } }   // (File6: the ones box, then the tens box go green)
+          ans.classList.add("ok"); settleGreen(ans);
           try{ XAPI.send("question_answered", { slide_id: slide.id, type: slide.type, phase: slide.phase }, { is_correct: true, attempt: wrong + 1, score: wrong === 0 ? 1 : 0, response: v }); }catch(e){}
           if(!cfg.keep) recordResult(slide, wrong === 0);
           GameBus.emit("numpad_correct", { slide_id: slide.id, phase: slide.phase, value: wrong === 0, first_try: wrong === 0, attempts: wrong + 1, latency_ms: Date.now() - state.slideStart });
@@ -1691,21 +1736,28 @@ Object.assign(PVK, (function(){
         try{ XAPI.send("question_answered", { slide_id: slide.id, type: slide.type, phase: slide.phase }, { is_correct: false, attempt: wrong, score: 0, response: v }); }catch(e){}
         GameBus.emit("answer_wrong", { slide_id: slide.id, phase: slide.phase, attempts: wrong });
         sfxWrongSoft(); setSwMood("tryagain"); ans.classList.add("wrong"); shake(ans, 9);
-        await C.wait(800); ans.classList.remove("wrong"); typed = []; render(); P.last = v;   // (P.last: what was typed - the game's column hints)
+        await C.wait(800); ans.classList.remove("wrong"); typed = []; vals = []; cur = nextBox(); render(); P.last = v;   // (P.last: what was typed - the game's column hints)
         /* (QA BUG_06: Swiftee stays sad through the whole wrong-answer sequence - the hint too; back to normal after it) */
         await cfg.ladder(wrong, P);
-        if(C.alive() && !over){ busy = false; setSwMood("point"); render(); arm(); }
+        if(C.alive() && !over){ busy = false; setSwMood("point"); render(); arm(); if(SPLIT) cuePlace(); }
       }
       Object.values(keys).forEach(b => b.addEventListener("click", ()=>{
         if(!C.alive() || busy || over || !open || b.classList.contains("locked")) return;
         stopNudge(); arm(); PVSFX.tap();
+        if(SPLIT){ if(b._k === "⌫" || b._k === "✓" || stepping || cur < 0) return;
+          vals[cur] = b._k; K.knock(); stepping = true; render(); pop(sbx()[cur]);
+          Object.values(keys).forEach(x => x.classList.remove("hint-on"));
+          if(guide != null){ guide++; if(P.onGuide) P.onGuide(guide); }
+          setTimeout(()=>{ if(!C.alive() || over) return; open = false; pad.classList.add("pv-hide"); ans.classList.remove("open");
+            setTimeout(()=>{ stepping = false; if(!C.alive() || over) return; if(nextBox() >= 0) cuePlace(); else check().catch(()=>{}); }, 380); }, 300);
+          return; }
         if(b._k === "⌫"){ typed.pop(); render(); return; }
         if(b._k === "✓"){ if(!typed.length) return; K.knock(); check().catch(()=>{}); return; }   // the answer goes in on the tick only
         if(typed.length >= N) return;
         typed.push(b._k); K.knock(); render(); pop(boxes ? boxOf(typed.length - 1) : slot.querySelectorAll(".pv-ch")[typed.length - 1]);
         if(guide != null){ guide++; lightKey(); if(P.onGuide) P.onGuide(guide); }
       }));
-      P.ready = ()=>{ ready = true; arm(); };   // the box pulses its cursor; the hand only after 7s idle (user 2026-10-15: "comes too early")
+      P.ready = ()=>{ ready = true; arm(); if(SPLIT) cuePlace(); };   // the box pulses its cursor; the hand only after 7s idle (user 2026-10-15: "comes too early")
       cfg.onReady && cfg.onReady(P);
     });
   }
@@ -1733,7 +1785,7 @@ Object.assign(PVK, (function(){
   /* the table heads can carry a count: "दहाई" -> "3 दहाई" (deck page 11: "the table and the text header will reflect
      the correct remaining numbers"; page 3: "1 दहाई" / "2 इकाई" on the answer table) */
   /* the table heads show their word only (SME review 3: "remove the numerals written in the cell") - n is ignored */
-  function headCount(T, kind, n){ const h = kind === "t" ? T.th : T.oh; if(h.textContent !== W_[kind]) h.textContent = W_[kind]; }
+  function headCount(T, kind, n){ const h = kind === "t" ? T.th : T.oh, w = h.querySelector(".pv-hw") || h; if(w.textContent !== W_[kind]) w.textContent = W_[kind]; }
   const left = (T, kind)=> T.list(kind).filter(b => !b._removed);
   function liveHeads(T){ T.counts = ()=>{}; headCount(T, "t"); headCount(T, "o"); }
   function dropBlock(T, kind){ const b = T.list(kind).pop(); if(!b) return; PVSFX.unpop(); b.classList.add("pv-gone"); setTimeout(()=> b.remove(), 450); if(T.relayout) T.relayout(260); }
@@ -1742,7 +1794,11 @@ Object.assign(PVK, (function(){
     e.animate([{ scale: "1" }, { scale: "1.16" , offset: .32 }, { scale: ".96", offset: .62 }, { scale: "1.06", offset: .8 }, { scale: "1" }],
               { duration: 560, delay: i * (step == null ? 70 : step), easing: "ease-out" }); }); }
   /* a column of a table beats: its head and the blocks still standing in it */
-  function beatCol(T, kind){ beat([kind === "t" ? T.th : T.oh], 0); beat(left(T, kind), kind === "t" ? 90 : 60); }
+  /* (user 2026-11-20, lead review as File6: "only the दहाई / इकाई labels should pulsate, not the entire table cell") the head's WORD glows and pops; the strip
+     stays as it is. beatHead: the word alone - a line that names the column ("… 2 दहाई और 3 इकाई …") */
+  const headWord = h => (h && h.querySelector(".pv-hw")) || h;
+  function beatHead(T, kind){ const w = headWord(kind === "t" ? T.th : T.oh); if(!w) return; w.classList.remove("pv-hw-hl"); void w.offsetWidth; w.classList.add("pv-hw-hl"); beat([w], 0); }
+  function beatCol(T, kind){ beatHead(T, kind); beat(left(T, kind), kind === "t" ? 90 : 60); }
   /* the whole table pops (it and every block on it, together) */
   /* the whole table lights (its frame glows a moment) and pops - "इसमें" (SME review 4) */
   function hlTable(T){ T.el.classList.remove("pv-table-hl"); void T.el.offsetWidth; T.el.classList.add("pv-table-hl");
@@ -1800,16 +1856,19 @@ Object.assign(PVK, (function(){
       const sync = ()=>{ const nx = next();
         ["t", "o"].forEach(k =>{ const g = S[k], full = cnt(k) >= want[k]; g.plus.classList.toggle("off", full); g.classList.toggle("pv-done", full);
           g.classList.toggle("pulse", k === nx); }); };
-      const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{ if(!C.alive() || fin) return; const k = next();
-        if(k){ K.repulse(S[k]); if(C.slide.data.idle_hand) placeNudge(S[k].plus); } arm(); }, IDLE_MS); };   // (and the hand on that + - T2 / G1 only: user 2026-11-05; a tap removes it)
+      /* (user 2026-11-20, lead review as File6: "a hand on the + buttons") the hand on the + to press as the step starts, on the other + once its column is
+         full, and again on inactivity (it was on inactivity only) */
+      const handOn = ()=>{ if(!C.alive() || fin) return; const k = next(); if(k) placeNudge(S[k].dot || S[k].plus); };
+      const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{ if(!C.alive() || fin) return; const k = next(); if(k){ K.repulse(S[k]); handOn(); } arm(); }, IDLE_MS); };
       const check = ()=>{ if(next() || fin) return; fin = true; clearTimeout(idleT); stopNudge(); vo.stop();
         ["t", "o"].forEach(k =>{ S[k].plus.onclick = null; S[k].classList.remove("pulse"); });
         setTimeout(res, 450); };
       ["t", "o"].forEach(k =>{ const g = S[k];
         g.plus.onclick = ()=>{ if(!C.alive() || fin || cnt(k) >= want[k]) return; stopNudge(); PVSFX.tap(); T.addBlock(k);
-          GameBus.emit("pv_block_added", { slide_id: C.slide.id, kind: k, count: cnt(k) }); sync(); check(); arm(); vo.arm(); };
+          GameBus.emit("pv_block_added", { slide_id: C.slide.id, kind: k, count: cnt(k) }); sync(); check(); arm(); vo.arm();
+          if(cnt(k) >= want[k] && next()) setTimeout(handOn, 350); };   // (its column full: the hand moves on to the other +)
       });
-      sync(); arm(); vo.arm(); check();
+      sync(); arm(); vo.arm(); check(); setTimeout(handOn, 350);
     });
   }
 
@@ -2025,7 +2084,7 @@ Object.assign(PVK, (function(){
     });
   }
 
-  return { headCount, liveHeads, dropBlock, beat, beatCol, popTable, hlTable, sparkles, sources, demoAdd, childBuild, takeAway, putBack, demoRemove, removeChild, copyLeft,
+  return { headCount, liveHeads, dropBlock, beat, beatHead, beatCol, popTable, hlTable, sparkles, sources, demoAdd, childBuild, takeAway, putBack, demoRemove, removeChild, copyLeft,
            eqSync, eqSyncAt, left, bringTen, splitTen, openTen, openChild };
 })());
 
@@ -2043,16 +2102,21 @@ Object.assign(PVK, (function(){
      stands there (small) over the tens column until the tens are added (V.carry: a row to the kit) */
   function vtable(sc, o){
     /* a rod a little shorter than its row (user 2026-10-29: "the tens block is touching the table border") */
-    const G = o.G, g = Math.max(4, Math.round(G * .5)), rH = Math.min(G * K.ROD.ar, Math.round(o.rowH * .82)), rW = rH / K.ROD.ar, rg = Math.max(5, Math.round(G * .55)), cH = G * K.CUBE.ar;
-    const head = o.head || 44, rowH = o.rowH, colW = Math.round(9 * G + 8 * rg + 24), W = 2 * colW, x = o.cx - W / 2, fs = Math.round(head * .6);
+    /* the ones (user 2026-11-30: "increase the size … specially ones blocks … and the space between ones … but not too big compared
+       to the tens"): as big as lets the most ones this table will hold (o.maxOnes, rows of five) stand in a row with a margin all
+       round (P1's 16 touched its border - user 2026-11-30), at most 1.45 x the rod's width, half their width apart */
+    const G0 = o.G, rH = Math.min(G0 * K.ROD.ar, Math.round(o.rowH * .82)), rW = rH / K.ROD.ar, rg = Math.max(5, Math.round(G0 * .55));
+    const rows1 = Math.max(2, Math.ceil((o.maxOnes || 15) / 5));
+    const G = Math.round(Math.max(G0 * .9, Math.min(rW * 1.45, o.rowH * .76 / (rows1 * K.CUBE.ar + (rows1 - 1) * .5)))), g = Math.max(6, Math.round(G * .5)), cH = G * K.CUBE.ar;
+    const head = o.head || 44, rowH = o.rowH, colW = Math.round(9 * G0 + 8 * rg + 24), W = 2 * colW, x = o.cx - W / 2, fs = Math.round(head * .6);
     const el = add(sc, "div", "pv-table pv-vt", "width:" + px(W) + ";height:" + px(head + 3 * rowH) + ";--head:" + px(head));
     const lab = { t: "दहाई", o: "इकाई" };
-    el.innerHTML = '<div class="pv-th pv-th-t" style="width:' + px(colW) + ';height:' + px(head) + ';font-size:' + px(fs) + '">' + lab.t + '</div>' +
-      '<div class="pv-th pv-th-o" style="left:' + px(colW) + ';right:0;height:' + px(head) + ';font-size:' + px(fs) + '">' + lab.o + '</div>' +
+    el.innerHTML = '<div class="pv-th pv-th-t" style="width:' + px(colW) + ';height:' + px(head) + ';font-size:' + px(fs) + '"><span class="pv-hw pv-hw-t">' + lab.t + '</span></div>' +
+      '<div class="pv-th pv-th-o" style="left:' + px(colW) + ';right:0;height:' + px(head) + ';font-size:' + px(fs) + '"><span class="pv-hw pv-hw-o">' + lab.o + '</span></div>' +
       [0, 1, 2].map(r => '<i class="pv-vt-row pv-vt-r' + r + '" style="top:' + px(head + r * rowH) + ';height:' + px(rowH) + '"></i>').join("") +
       '<i class="pv-div" style="left:' + px(colW - 1.5) + '"></i>';
     setXY(el, x, o.y);
-    const V = { sc, el, x, y: o.y, W, H: head + 3 * rowH, head, head0: head, n: 3, canCarry: !!o.carry, rowH, colW, cx: o.cx, G,
+    const V = { sc, el, x, y: o.y, W, H: head + 3 * rowH, head, head0: head, n: 3, canCarry: !!o.carry, rowH, colW, cx: o.cx, G: G0,
                 th: el.querySelector(".pv-th-t"), oh: el.querySelector(".pv-th-o"), bands: [...el.querySelectorAll(".pv-vt-row")] };
     function row(r){
       const R = { sc, V, r, el: V.bands[r], x, y: o.y + head + r * rowH, W, H: rowH, G, g, rH, rW, rg, cH, pad: 0, head: 0, inH: rowH, tensW: colW, onesW: colW,
@@ -2107,7 +2171,7 @@ Object.assign(PVK, (function(){
       el.style.height = px(nh + V.n * rowH); V.H = nh + 3 * rowH;
       K.shift(V.line, 0, dh, ms); PVSFX.move();
       V.rows.forEach(R =>{ R.y += dh; R.ghosts.forEach(g => K.shift(g, 0, dh, ms)); R.relayout(ms); });
-      const cRH = Math.round(nh * .78), cRW = cRH / K.ROD.ar;
+      const cRH = Math.round(nh * .84), cRW = cRH / K.ROD.ar;   // (a little bigger - user 2026-11-30; the head is taller too)
       const Cr = { sc, V, r: "c", el: V.th, x: V.x, y: V.y, W, H: nh, G, g, rH: cRH, rW: cRW, rg, cH, pad: 0, head: 0, inH: nh, tensW: colW, onesW: colW,
                    rods: [], cubes: [], ghosts: [], extra: [], th: V.th, oh: V.oh, laneRod: null };
       Cr.tensXY = (j, n)=>{ n = Math.max(n == null ? Cr.rods.length : n, j + 1, 1); const grp = n * cRW + (n - 1) * rg;
@@ -2138,9 +2202,9 @@ Object.assign(PVK, (function(){
     W.q.innerHTML = '<span class="pv-d pv-dt pv-qd">?</span><span class="pv-d pv-do pv-qd">?</span>';
     W.q._boxes = ()=> [...W.q.querySelectorAll(".pv-d")];
     W.fillDigit = (kind, v)=>{ const e = W.q.querySelector(kind === "t" ? ".pv-dt" : ".pv-do"); if(!e) return;
-      e.textContent = String(v); e.classList.remove("pv-qd"); e.classList.add("pv-df"); pop(e);
+      e.textContent = String(v); e.classList.remove("pv-qd"); e.classList.add("pv-df"); pop(e); settleGreen(e);
       if(!W.q.querySelector(".pv-qd")) W.q.classList.add("filled"); };
-    W.fill = n =>{ W.q.innerHTML = K.numHTML(n); W.q.classList.add("filled"); W.q.classList.remove("pv-typein"); pop(W.q); };
+    W.fill = n =>{ W.q.innerHTML = K.numHTML(n); W.q.classList.add("filled"); W.q.classList.remove("pv-typein"); pop(W.q); settleGreen(W.q); };
     /* [pv regroup add] the carried ten: its number over the first number's tens digit, in a green circle (File8's digit
        badges - user 2026-11-06), the moment the new ten goes into the carry row. A child of that digit's box - it moves and
        scales with it */
@@ -2161,11 +2225,8 @@ Object.assign(PVK, (function(){
     dim.forEach(b => b.classList.add("pv-dim"));
     /* [pv regroup add] the tens: the new ten in the carry row is tapped down with them (user 2026-11-06) */
     const from = kind === "t" && V.carry && V.carry.rods.length ? [V.carry, R0, R1] : [R0, R1];
-    /* the hand the FIRST time each kind is added in the lesson (user 2026-11-06): on the ones, and for the tens on the new
-       ten in the head row (so the child knows it is tapped too); after that only the idle hint, as before */
-    if(!PV_FIRST_TAP[kind]){ PV_FIRST_TAP[kind] = true;
-      const target = kind === "t" ? ((V.carry && V.carry.rods[0]) || R0.rods[0]) : (R0.cubes[0] || R1.cubes[0]);
-      setTimeout(()=>{ if(C.alive() && target && target.classList.contains("pv-tap")) placeNudge(target); }, 350); }
+    /* the hand: tapAcross puts it on the first block to tap - for the tens the new ten in the head row (it comes first) - every
+       time they pulse (lead review 2026-11-27 in File8: on every pulse; it was the first time only - user 2026-11-06) */
     try{ await K.tapAcross(C, from, S, kind); } finally { fin = true; dim.forEach(b => b.classList.remove("pv-dim")); }
     C.guard(); await C.wait(250);
   }
@@ -2208,13 +2269,16 @@ Object.assign(PVK, (function(){
       async function ghost(){
         const t = ++ghosting, g = rod.cloneNode(false); g.className = "pv-blk pv-rod pv-ghostdrag"; setXY(g, home.x, home.y);
         g.style.width = px(big.w); g.style.height = px(big.h); g._w = big.w; g._h = big.h; sc.appendChild(g);
-        if(!cfg.noHand) H.on({ x: home.x + big.w / 2, y: home.y + big.h * .55 }); await wait(320);
+        H.on({ x: home.x + big.w / 2, y: home.y + big.h * .55 }); await wait(320);   // (always with the hand - user 2026-11-30)
         if(t === ghosting && !fin){ H.el.classList.add("press"); K.resize(g, Cr.rW, Cr.rH, 1100);
-          await Promise.all([glide(g, p, 1100, true), cfg.noHand ? null : H.to({ x: p.x + Cr.rW / 2, y: p.y + Cr.rH * .55 }, 1100)]); await wait(250); }
+          await Promise.all([glide(g, p, 1100, true), H.to({ x: p.x + Cr.rW / 2, y: p.y + Cr.rH * .55 }, 1100)]); await wait(250); }
         g.remove(); H.off();
       }
-      const arm = ()=>{ clearTimeout(idleT); if(!cfg.idle) return;
-        idleT = setTimeout(()=>{ if(!C.alive() || fin || drag) return; ghost().then(arm); }, cfg.idle); };
+      /* (user 2026-11-30: "hand nudge animation will show three times and after 12 second of inactivity … again … until user tap or
+         drag it") */
+      const thrice = async ()=>{ for(let k = 0; k < 3 && !fin && !drag && C.alive(); k++){ await ghost(); await wait(250); } };
+      const arm = ()=>{ clearTimeout(idleT);
+        idleT = setTimeout(()=>{ if(!C.alive() || fin || drag) return; thrice().then(arm); }, IDLE_MS); };
       const finish = ()=>{ if(fin) return; fin = true; clearTimeout(idleT); ghosting++; H.off(); H.el.remove();
         tile.classList.add("pv-gone"); setTimeout(()=> tile.remove(), 400);
         Cr.rods.push(rod); S.laneRod = null; S.relayout(420); rod.classList.remove("pv-grab", "pulse", "pv-new"); rod.onpointerdown = null;
@@ -2233,26 +2297,26 @@ Object.assign(PVK, (function(){
           if(d.moved < 8 || near(rod._x, rod._y)) finish(); else miss().catch(()=>{}); };
         rod.addEventListener("pointermove", mv); rod.addEventListener("pointerup", up); rod.addEventListener("pointercancel", up);
       };
-      (async ()=>{ if(cfg.say && C.has(cfg.say)) await C.say(cfg.say); if(cfg.demo && !fin) await ghost(); arm(); })().catch(()=>{});
+      (async ()=>{ if(cfg.say && C.has(cfg.say)) await C.say(cfg.say); if(!fin) await thrice(); arm(); })().catch(()=>{});
     });
   }
   /* [pv regroup add] the "दहाई बनाइए" button of a stacked table: shown greyed (deck pages 8-10: "Show the button from beginning"),
      a tap then only shakes it - it comes alive when ten ones are in the sum row */
   function makeButton(C, x, y){ const b = K.makeBtn(C.sc, x, y); b.classList.add("off"); b.onclick = ()=>{ if(C.alive()) K.shake(b, 7); }; return b; }
-  /* the CHILD makes the ten: the button pulses (idle 7s: it pulses again, and the hand on it where data.idle_hand); a tap -
+  /* the CHILD makes the ten: the button pulses with the hand on it (idle 12s: again - lead review 2026-11-27); a tap -
      the ten ringed cubes stack in the इकाई cell and become ONE rod there (File7's makeTen). Resolves with the rod */
   function childMake(C, btn, S){
     return new Promise(res =>{
       let idleT = 0, fin = false; (C.waits = C.waits || []).push({ live: ()=> !fin, busy: ()=> false });
       btn.classList.remove("off"); btn.classList.add("pulse");
-      const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{ if(!C.alive() || fin) return; K.repulse(btn); if(C.slide.data.idle_hand) placeNudge(btn); arm(); }, IDLE_MS); };
+      const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{ if(!C.alive() || fin) return; K.repulse(btn); placeNudge(btn); arm(); }, IDLE_MS); };   // (the hand with every pulse - lead review 2026-11-27)
       btn.onclick = async ()=>{ if(fin || !C.alive()) return; fin = true; clearTimeout(idleT); stopNudge(); PVSFX.tap();
         btn.onclick = null; btn.classList.remove("pulse"); btn.classList.add("off");
         try{ const rod = await K.makeTen(S); rod._row = "new";
           GameBus.emit("pv_ten_made", { slide_id: C.slide.id });
           btn.classList.add("pv-gone"); setTimeout(()=> btn.remove(), 450);
           res(rod); }catch(e){ if(e !== C.STOP) console.error(e); } };
-      arm();
+      arm(); setTimeout(()=>{ if(C.alive() && !fin) placeNudge(btn); }, 350);   // (the hand on it as it starts to pulse - lead review 2026-11-27)
     });
   }
   /* the regrouping step of a stacked-table page, once the ones are down (deck pages 4, 7-10). o: { know (role: "जैसा कि हम
@@ -2272,7 +2336,7 @@ Object.assign(PVK, (function(){
     const rod = await childMake(C, btn, S); C.guard();
     await C.wait(250);
     if(V.canCarry){ await Promise.all([V.openCarry(500), W.place(W.cx, pvAddYs(V), W.h, 500)]); C.guard(); }
-    if(V.carry) await placeCarry(C, rod, V, { say: o.place, demo: !!o.demo, idle: o.idle || IDLE_MS, noHand: !o.demo });
+    if(V.carry) await placeCarry(C, rod, V, { say: o.place });
     else await K.placeRod(C, rod, S, { say: o.place, demo: !!o.demo, idle: o.idle || IDLE_MS, noHand: !o.demo, tile: true });
     C.guard();
     W.carry(); sfxPop(); if(o.fillOnes) W.fillDigit("o", S.cubes.length);
@@ -2302,7 +2366,6 @@ Object.assign(PVK, (function(){
   }
   return { vtable, vcards, sayEl, moveKind, autoMove, soloSum, makeButton, childMake, regroup, placeCarry };
 })());
-const PV_FIRST_TAP = {};   // [pv regroup add] the kinds whose first tap-down the hand has shown (moveKind)
 /* the stacked table's sizes: inside the tutorial card / under the header band (the three rows, a rod tall each, in the
    room each screen has); cards: the written sum's column (x, card height) */
 /* QA (user 2026-10-29: "add submenu for game part … I have to play the entire game to test one part"): where the game
@@ -2343,10 +2406,14 @@ function pvWalk(parent, cls, src, S, H, x, foot, dx, ms, dress){
   return new Promise(r =>{ a.onfinish = a.oncancel = ()=>{ P.remove(); r(); }; });
 }
 /* [pv regroup add] File10 page 2's one table (tutorial card): its centre, top, sizes; gap: the button / the 13 card below it */
-const PV_TEN_LAY = { cx: 666, y: 196, G: 27, rowH: 176, head: 58, gap: 26, cardH: 80 };   // (the table in the card's middle - no heading, user 2026-11-06)
+const PV_TEN_LAY = { cx: 666, y: 176, G: 27, rowH: 210, head: 58, gap: 26, cardH: 80 };   // (the table in the card's middle - no heading, user 2026-11-06; taller, the ones bigger - user 2026-11-30)
 const PV_ADD_LAY = {
-  tut:  { cx: 560, y: 110, G: 19, rowH: 122, head: 44, carry: true, carryHead: 80, cardX: 970, cardH: 72 },   // (File10: the carry row on top; the "दहाई बनाइए" button under the table)   // (T2 has no heading - user 2026-10-29: the table grows into its room; bottom 586, clear of the → button)
-  main: { cx: 500, y: 150, G: 18, rowH: 122, head: 44, carry: true, carryHead: 80, cardX: 890, cardH: 74 }
+  /* (user 2026-11-30: "wherever possible increase the size of blocks and table … too many whitespace") T3: a
+     taller carry row (96, was 80 - its ten bigger) in the card's room, rows 140 (122), the written sum further right; G1-G4 / the P-helps:
+     G 22 (18), rows 140 (122) - P1's 130 (112), the table a little
+     left and the written sum a little right so the "+" clears it, the keypads clear of the sum (G4 x 1030, P2/P3 by the table 985) */
+  tut:  { cx: 560, y: 100, G: 22, rowH: 126, head: 44, carry: true, carryHead: 96, cardX: 1000, cardH: 76 },   // (inside the card's top edge; ends at 574 with the carry row - clear of the → button at 599, user 2026-11-30)   // (File10: the carry row on top; the "दहाई बनाइए" button under the table)   // (T2 has no heading - user 2026-10-29: the table grows into its room; bottom 586, clear of the → button)
+  main: { cx: 460, y: 150, G: 22, rowH: 140, head: 44, carry: true, carryHead: 96, cardX: 905, cardH: 78 }   // (the keypad ~45px from the sum on G4 - user 2026-11-30)
 };
 /* the rows' middles of a stacked table (where the written sum's cards stand) */
 const pvAddYs = V => V.rows.map(R => R.mid());
@@ -2376,8 +2443,8 @@ function pvAddSumLine(C, V, W, kind, role){
    on the card and the number 37 in sync with the VO") */
 function pvAddTotal(C, V, W){
   const d = C.slide.data, S = V.rows[2], c = (d.cues || {}).total || { t: .35, o: .55, n: .85 }, K = PVK;
-  return C.cue("total", [[c.t, ()=>{ K.beatCol(S, "t"); if(!W.q.classList.contains("filled")) W.fill(d.a + d.b); K.lightDigit(W.q, "t"); }],
-                         [c.o, ()=>{ K.beatCol(S, "o"); K.lightDigit(W.q, "t", false); K.lightDigit(W.q, "o"); }],
+  return C.cue("total", [[c.t, ()=>{ K.beatCol(S, "t"); if(!W.q.classList.contains("filled")) W.fill(d.a + d.b); K.lightDigit(W.q, "t", true, 1100); }],
+                         [c.o, ()=>{ K.beatCol(S, "o"); K.lightDigit(W.q, "t", false); K.lightDigit(W.q, "o", true, 1100); }],
                          [c.n, ()=>{ K.lightDigit(W.q, "o", false); K.sayEl(W.q); }]]);
 }
 /* a line naming a, b and the sum ("इसलिए, 23 और 14 को जोड़ने पर 37 मिलता है।", "शाबाश! 42 और 35 का जोड़ 77 है।"): each card says its number */
@@ -2394,6 +2461,10 @@ const PV_LAY = {
   main: { eqY: 166, eqH: 62, tableY: 254, sumY: 466, cube: 29, blk: 28, pad: 10, cxL: 410, cxR: 922, cx: 666 }    // under the header band
 };
 const pvSplit = n =>({ t: Math.floor(n / 10), o: n % 10 });
+/* user 2026-11-20: "the sum number box gets green after adding but it remains green ... it should be normal" - an answer box (or
+   digit) turned green as its number comes in goes back to the normal box after a moment (.pv-settled - style.css) */
+function settleGreen(el, ms){ if(!el) return; clearTimeout(el._sgT); el.classList.remove("pv-settled");
+  el._sgT = setTimeout(()=>{ if(el.isConnected) el.classList.add("pv-settled"); }, ms || 1200); }
 /* the keypad pages (P1, P4) in the sibling's layout (MTG2A01_L03_S01 PV_NUMPAD, user 2026-10-22): the one table on the left,
    level with the 3 x 4 pad's middle; the pad on the right under the "?"; the equation spread over them - a over the दहाई
    column, b over the इकाई column, the − between, the "=" midway to the "?" - and the child types into the "?" */
@@ -2410,6 +2481,7 @@ function pvPadPage(sc, L, d, hidden){
 /* every table of the lesson is the same size (SME review 3): its tens column is wide enough for nine rods */
 const pvTable = (sc, L, cx, y)=> PVK.table(sc, { cx, y, cube: L.cube, blk: L.blk, pad: L.pad, tensMax: 9, tensFinal: 0, onesMax: 9 });
 function pvReplay(C){ state.replayAudio = ()=>{ if(!isPlaying && C.cur && C.alive()) C.say(C.cur).catch(()=>{}); };
+  if(C.seq === undefined) C.seq = true;   // (user 2026-11-20, as File6: the page is "talking" from its first frame - its speaker never blinks blue before its first line)
   /* [QA BUG_09 / 04 / 07, as HI02H11_L02_S02] the speaker of the page: it takes a tap only when the page is WAITING FOR THE CHILD
      (a build / take-away / cards / keypad step that is not itself talking) or its flow has ended - never while the page
      talks (its opening lines and the pauses between them, a hint sequence, the lines after a right answer), and never
@@ -2516,8 +2588,8 @@ const PVModules = {
         await C.cue("intro", [[0.45, ()=>{ K.showTable(TA); src.show(); }]]);
         [src.t, src.o].forEach(g => g.classList.add("demo", "off"));
         const cd = CU.digits || { t: .3, o: .6 };
-        await C.cue("digits", [[cd.t, ()=>{ K.lightDigit(card, "t"); K.beat([src.t], 0); }],
-                               [cd.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o"); K.beat([src.o], 0); }]]);
+        await C.cue("digits", [[cd.t, ()=>{ K.lightDigit(card, "t", true, 1100); K.beat([src.t], 0); }],
+                               [cd.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o", true, 1100); K.beat([src.o], 0); }]]);
         await C.wait(200); K.lightDigit(card, "o", false);
         const H = K.hand(sc);
         await Promise.all([C.say("tens"), C.wait(700).then(()=> K.demoAdd(C, H, src.t, TA, A.t, "t"))]);
@@ -2534,7 +2606,7 @@ const PVModules = {
         const inn = (...els)=>{ els.forEach(e => K.show(e)); sfxPop(); };
         const cs = CU.sub || { a: .12, op: .2, b: .3, q: .4, t: .62, o: .8 };
         await C.cue("sub", [[cs.a, ()=> inn(E.a)], [cs.op, ()=> inn(E.op)], [cs.b, ()=> inn(E.b)], [cs.q, ()=> inn(E.eq, E.q)],
-                            [cs.t, ()=> K.lightDigit(E.b, "t")], [cs.o, ()=>{ K.lightDigit(E.b, "t", false); K.lightDigit(E.b, "o"); }]]);
+                            [cs.t, ()=> K.lightDigit(E.b, "t", true, 1100)], [cs.o, ()=>{ K.lightDigit(E.b, "t", false); K.lightDigit(E.b, "o", true, 1100); }]]);
         eqP.forEach(e => K.show(e));
         K.lightDigit(E.b, "o", false);
         TA.rods.forEach(x => x.classList.add("pv-dim"));                       // "Tens are disabled"
@@ -2621,7 +2693,7 @@ const PVModules = {
       const eqIn = async role =>{ eqP.forEach(e => e.classList.add("pv-hide")); K.show(E.el);
         const cs = CU[role] || { a: .12, op: .2, b: .3, q: .4 };
         await C.cue(role, [[cs.a, ()=> inn(E.a)], [cs.op, ()=> inn(E.op)], [cs.b, ()=> inn(E.b)], [cs.q, ()=> inn(E.eq, E.q)],
-                           [cs.o, ()=> K.lightDigit(E.b, "o")]]);
+                           [cs.o, ()=> K.lightDigit(E.b, "o", true, 1100)]]);
         eqP.forEach(e => K.show(e)); K.lightDigit(E.b, "o", false); };
       K.run(C, async ()=>{
         await C.wait(250);
@@ -2633,8 +2705,8 @@ const PVModules = {
                               [Math.max(.45, ci.n), ()=>{ K.showTable(TA); src.show(); }]]);
         if(d.demo) [src.t, src.o].forEach(g => g.classList.add("demo", "off"));
         const cd = CU.digits || { t: .3, o: .6 };
-        await C.cue("digits", [[cd.t, ()=>{ K.lightDigit(card, "t"); K.beat([src.t], 0); }],
-                               [cd.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o"); K.beat([src.o], 0); }]]);
+        await C.cue("digits", [[cd.t, ()=>{ K.lightDigit(card, "t", true, 1100); K.beat([src.t], 0); }],
+                               [cd.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o", true, 1100); K.beat([src.o], 0); }]]);
         await C.wait(200); K.lightDigit(card, "o", false);
         if(d.demo){
           await Promise.all([C.say("tens"), C.wait(700).then(()=> K.demoAdd(C, H, src.t, TA, A.t, "t"))]);
@@ -2652,7 +2724,7 @@ const PVModules = {
         /* "5 इकाई में से 6 इकाई नहीं घटाई जा सकती…": the 5 of 25 lights on "5 इकाई", the 6 on "6 इकाई"; both stay lit through the
            line (user 2026-10-27) */
         if(C.has("cant")){ const c = CU.cant || { o: .05, b: .25 };
-          await C.cue("cant", [[c.o, ()=>{ K.lightDigit(E.a, "o"); bO(); }], [c.b, ()=> K.lightDigit(E.b, "o")]]);
+          await C.cue("cant", [[c.o, ()=>{ K.lightDigit(E.a, "o", true, 1100); bO(); }], [c.b, ()=> K.lightDigit(E.b, "o", true, 1100)]]);
           K.lightDigit(E.a, "o", false); K.lightDigit(E.b, "o", false); }
         /* the ten: brought in on "हम 1 दहाई को यहाँ लाएँगे", opened on "तोड़ेंगे" */
         const co = CU.open || { bring: .3, split: .55 };
@@ -2791,8 +2863,8 @@ const PVModules = {
         if(d.build){
           const src = K.sources(sc, TA, TA.y + TA.H + 14), cb = CU.build || { t: .62, o: .82 };
           /* "…जिसमें 3 दहाई और 4 इकाई होते हैं": the rod + pops on "3 दहाई", the cube + on "4 इकाई" (SME review 3) */
-          await C.cue("build", [[0.12, ()=> src.show()], [cb.t, ()=>{ K.lightDigit(E.a, "t"); K.beat([src.t], 0); }],
-                                [cb.o, ()=>{ K.lightDigit(E.a, "t", false); K.lightDigit(E.a, "o"); K.beat([src.o], 0); }]]);
+          await C.cue("build", [[0.12, ()=> src.show()], [cb.t, ()=>{ K.lightDigit(E.a, "t", true, 1100); K.beat([src.t], 0); }],
+                                [cb.o, ()=>{ K.lightDigit(E.a, "t", false); K.lightDigit(E.a, "o", true, 1100); K.beat([src.o], 0); }]]);
           K.lightDigit(E.a, "o", false);
           await K.childBuild(C, TA, d.a, src); C.guard();
           GameBus.emit("pv_build_done", { slide_id: slide.id });
@@ -2802,7 +2874,7 @@ const PVModules = {
         let cfg = { to, settle: 1100, onesFirst: true, sayStep: !d.steps };   // (every page: only the ones can be tapped until they are done - SME review 4)
         if(C.has("sub")){ const c = CU.sub || { b: .05, t: .6, o: .82 };
           await C.cue("sub", [...(c.this != null ? [[c.this, ()=> K.hlTable(TA)]] : []), [c.b, ()=> K.pop(E.b)],
-                              [c.t, ()=> K.lightDigit(E.b, "t")], [c.o, ()=>{ K.lightDigit(E.b, "t", false); K.lightDigit(E.b, "o"); }]]); }
+                              [c.t, ()=> K.lightDigit(E.b, "t", true, 1100)], [c.o, ()=>{ K.lightDigit(E.b, "t", false); K.lightDigit(E.b, "o", true, 1100); }]]); }
         K.lightDigit(E.b, "o", false);
         const sweepO = ()=> K.beatCol(TA, "o"), sweepT = ()=> K.beatCol(TA, "t");
         /* S02 - the ones are too few: the child opens a ten first (taps a rod: it comes into the इकाई column and opens into
@@ -2866,8 +2938,8 @@ const PVModules = {
       const E = PAD ? PAD.E : K.equation(sc, d.a, d.b, L.cx, 282, L.eqH, "−"); if(!PAD) E.el.classList.add("big");
       const say = e =>{ e.classList.remove("pv-say"); void e.offsetWidth; e.classList.add("pv-say"); };
       const order = async ()=>{ const c = CU.order || { o: .36, t: .68 };
-        await C.cue("order", [[c.o, ()=>{ K.lightDigit(E.a, "o"); K.lightDigit(E.b, "o"); }],
-                              [c.t, ()=>{ K.lightDigit(E.a, "o", false); K.lightDigit(E.b, "o", false); K.lightDigit(E.a, "t"); K.lightDigit(E.b, "t"); }]]);
+        await C.cue("order", [[c.o, ()=>{ K.lightDigit(E.a, "o", true, 1100); K.lightDigit(E.b, "o", true, 1100); }],
+                              [c.t, ()=>{ K.lightDigit(E.a, "o", false); K.lightDigit(E.b, "o", false); K.lightDigit(E.a, "t", true, 1100); K.lightDigit(E.b, "t", true, 1100); }]]);
         K.lightDigit(E.a, "t", false); K.lightDigit(E.b, "t", false); };
       let T = null;
       /* the blocks: the answer hidden, the equation up, a's blocks, then the line - b taken away as it is said */
@@ -3049,14 +3121,14 @@ const PVModules = {
       /* the table stays centred on MID (user 2026-10-29): it starts in the middle with its first row and moves up as each row
          is added below it - the written sum and the + buttons move with it */
       const MID = L.y + (L.head + 3 * L.rowH) / 2, topFor = n => Math.round(MID - (L.head + n * L.rowH) / 2);
-      const V = K.vtable(sc, Object.assign({}, L, { y: topFor(1) })), [R0, R1, S] = V.rows; V.el.classList.add("pv-hide"); V.show(1);
+      const V = K.vtable(sc, Object.assign({}, L, { y: topFor(1), maxOnes: d.a % 10 + d.b % 10 })), [R0, R1, S] = V.rows; V.el.classList.add("pv-hide"); V.show(1);
       const W = K.vcards(sc, d.a, d.b, L.cardX, pvAddYs(V), L.cardH); W.all().forEach(e => e.classList.add("pv-hide"));
       let src = null;
       const grow = n =>{ const dy = topFor(n) - V.y; V.show(n);
         if(src && src.bar.isConnected) K.glide(src.bar, { x: src.bar._x, y: topFor(n) + L.head + n * L.rowH + 16 }, 600, false);   // (the + buttons stay under the table)
         return Promise.all([V.moveBy(dy, 600), W.place(L.cardX, pvAddYs(V), L.cardH, 600)]); };
       const digits = (card, role)=>{ const c = CU[role] || { t: .4, o: .7 };
-        return C.cue(role, [[c.t, ()=>{ K.lightDigit(card, "t"); K.beat([V.th], 0); }], [c.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o"); K.beat([V.oh], 0); }]])
+        return C.cue(role, [[c.t, ()=>{ K.lightDigit(card, "t", true, 1100); K.beatHead(V, "t"); }], [c.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o", true, 1100); K.beatHead(V, "o"); }]])
           .then(()=>{ K.lightDigit(card, "o", false); }); };
       K.run(C, async ()=>{
         await C.wait(250);
@@ -3067,14 +3139,16 @@ const PVModules = {
         K.show(V.el); V.lightRow(0); PVSFX.appear(); await C.wait(300); K.show(W.a); sfxPop();
         await digits(W.a, "r1");
         src = K.sources(sc, { x: V.x, W: V.W, G: V.G }, V.y + V.head + V.rowH + 16);
-        src.show(); [src.t, src.o].forEach(g => g.classList.add("demo", "off"));
-        await Promise.all([C.say("tens"), C.wait(600).then(()=> K.demoAdd(C, H, src.t, R0, A.t, "t"))]);
-        await Promise.all([C.say("ones"), C.wait(600).then(()=> K.demoAdd(C, H, src.o, R0, A.o, "o"))]);
+        /* (user 2026-11-30: "the plus button will only show when user have to add block") Swiftee's 23 comes in block by block as
+           she says it - no + buttons; they come for the child's 18 */
+        const put = async (kind, n)=>{ for(let j = 0; j < n; j++){ R0.addBlock(kind); await C.wait(kind === "t" ? 420 : 300); } };
+        await Promise.all([C.say("tens"), C.wait(600).then(()=> put("t", A.t))]);
+        await Promise.all([C.say("ones"), C.wait(600).then(()=> put("o", A.o))]);
         H.off(); V.lightRow(0, false);
         await grow(2); C.guard(); V.lightRow(1); K.show(W.b); sfxPop();
         await digits(W.b, "r2");
         [src.t, src.o].forEach(g => g.classList.remove("demo", "off", "pv-done"));
-        await C.say("build");
+        src.show(); await C.say("build");                                      // (the + buttons back for the child's build)
         await K.childBuild(C, R1, d.b, src); C.guard();
         GameBus.emit("pv_build_done", { slide_id: slide.id });
         V.lightRow(1, false);
@@ -3113,7 +3187,7 @@ const PVModules = {
       const d = slide.data, K = PVK, sc = K.scene(host), C = K.ctx(slide, sc), CU = d.cues || {}, L = PV_ADD_LAY.main, s = d.a + d.b;
       state.ownsAudio = true; state.locked = false; setNavActive(false); $("navBtn").style.display = "none"; setSwMood("point"); pvReplay(C);
       const A = pvSplit(d.a), B = pvSplit(d.b);
-      const V = K.vtable(sc, L), [R0, R1, S] = V.rows; V.show(3);
+      const V = K.vtable(sc, Object.assign({}, L, { maxOnes: d.a % 10 + d.b % 10 })), [R0, R1, S] = V.rows; V.show(3);
       const W = K.vcards(sc, d.a, d.b, L.cardX, pvAddYs(V), L.cardH);
       const h2 = ()=>{ const c = CU.h2 || { t: .45, o: .7 }; return C.cue("h2", [[c.t, ()=> K.beatCol(S, "t")], [c.o, ()=> K.beatCol(S, "o")]]); };
       W.plus.classList.add("pv-hide");          // the "+" comes in when the VO says to add them (user 2026-10-29)
@@ -3126,12 +3200,13 @@ const PVModules = {
             /* "[Auto tap on the row]" - the row lights by itself, no hand on the table (user 2026-10-29); then the child
                builds it - the tens + pulsing first */
             await C.wait(250); V.lightRow(R.r); PVSFX.tap();
-            const src = K.sources(sc, { x: V.x, W: V.W, G: V.G }, V.y + V.H + 10); src.show();
+            const src = K.sources(sc, { x: V.x, W: V.W, G: V.G }, V.y + V.H + 10);   // (shown only for the build - user 2026-11-20, lead review as File6)
             const card = R.r ? W.b : W.a, c = CU[role] || { t: .2, o: .4 };
             const off = ()=> K.lightDigit(card, "o", false);                  // (SME 2026-10-30: off as "…4 इकाई हैं।" ends, not with the clip)
-            await C.cue(role, [[c.t, ()=>{ K.lightDigit(card, "t"); K.beat([src.t], 0); }], [c.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o"); K.beat([src.o], 0); }]]
+            await C.cue(role, [[c.t, ()=>{ K.lightDigit(card, "t", true, 1100); K.beatHead(V, "t"); }], [c.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o", true, 1100); K.beatHead(V, "o"); }]]
               .concat(c.x ? [[c.x, off]] : []));
             K.lightDigit(card, "o", false);
+            src.show(); await C.wait(400);                                     // (the + buttons only now, to add the blocks)
             await K.childBuild(C, R, n, src); C.guard();
             src.fade(); V.lightRow(R.r, false); await C.wait(300);
           }
@@ -3140,8 +3215,8 @@ const PVModules = {
           await C.say("o_add"); await K.moveKind(C, V, "o");
           await pvAddSumLine(C, V, W, "o", "o_sum");
           /* [pv regroup add] deck page 7 VO7-8: the ring + button with "10 इकाइयों से 1 दहाई बनती है। इस बटन पर…", the child
-             makes the ten and drags it to the tile - the ghost drag only after 5 s idle (data.place_idle) */
-          await K.regroup(C, V, W, { tap: "ten_tap", place: "ten_place", idle: d.place_idle, bx: V.cx, by: V.y + V.H + 14, fillOnes: true });
+             makes the ten and drags it to the tile - the hand's drag three times, then again after 12 s idle (user 2026-11-30) */
+          await K.regroup(C, V, W, { tap: "ten_tap", place: "ten_place", bx: V.cx, by: V.y + V.H + 14, fillOnes: true });
           await C.say("t_add"); await K.moveKind(C, V, "t");
           await pvAddSumLine(C, V, W, "t", "t_sum");
           await pvAddTotal(C, V, W);
@@ -3154,17 +3229,18 @@ const PVModules = {
         await C.wait(200);
         K.show(W.a); await R0.fill(d.a, 80); K.popTable(R0);
         K.show(W.b); await R1.fill(d.b, 80); K.popTable(R1);
-        /* [pv regroup add] deck pages 8-10: "Show the button दहाई बनाइए from beginning" (greyed until ten ones are down) */
-        const mk = d.make_btn ? K.makeButton(C, V.cx, V.y + V.H + 14) : null; if(mk){ K.show(mk); sfxPop(); }
+        /* (user 2026-11-30: the "दहाई बनाइए" button only when a ten is to be made - it was shown greyed from the start, deck pages 8-10)
+           regroup brings it in then */
+        const mk = null;
         await C.wait(250);
         await C.cue("prompt", [[(CU.prompt || { p: .45 }).p, plusIn]]);   // "35 और 25 को जोड़िए।": the "+" on "जोड़िए"
         await K.moveKind(C, V, "o");
-        if(s % 10 < d.a % 10) await K.regroup(C, V, W, { btn: mk || undefined, bx: V.cx, by: V.y + V.H + 14 });   // (idle: the button pulses, the ghost drag)
+        if(s % 10 < d.a % 10) await K.regroup(C, V, W, { btn: mk || undefined, tap: C.has("ten_tap") ? "ten_tap" : null, bx: V.cx, by: V.y + V.H + 14 });   // («10 इकाइयों से 1 दहाई बनती है। इस बटन पर…» - user 2026-11-30)
         else if(mk) mk.remove();
         await K.moveKind(C, V, "t");
         if(d.answer === "numpad"){ await typeAll(); return; }
         GameBus.emit("pv_merge_done", { slide_id: slide.id });
-        $("promptText").textContent = d.prompt2; K.pop(document.querySelector(".prompt-band"));
+        $("promptText").textContent = d.prompt2; K.pop($("promptText"));   // (only the text pops, not the band - user 2026-11-30)
         if(d.answer === "mcq"){
           const asking = C.say("ask");
           await K.soloSum(C, V, W, 560, 300, true);                     // (lower: the carry badge clears the band - user 2026-11-06)
@@ -3184,7 +3260,7 @@ const PVModules = {
          है।", then "कुल 9 दहाई हैं, …"; idle meanwhile "सही संख्या यह है।". */
       async function typeAll(){
         GameBus.emit("pv_merge_done", { slide_id: slide.id });
-        await K.numpad(C, { answer: s, x: W.cx, y: 0, reask: "reask", target: W.q, padAt: { x: 985, y: 238 }, nudge: W.q,
+        await K.numpad(C, { answer: s, x: W.cx, y: 0, reask: "reask", target: W.q, padAt: { x: 1030, y: 238 }, split: true,   // (File6's keypad, opening by itself - lead review 2026-11-27)
           onReady: P => P.ready(),
           onRight: ()=> W.fill(s),
           sayCorrect: ()=> pvAddSay(C, W, "correct"),
@@ -3218,12 +3294,12 @@ const PVModules = {
          the sum row comes, the ones move down, ten of them are ringed and become one new rod that goes to the tens (the red
          1 over the written sum), the tens move down; only the sum row stays (File8's soloSum) with the sum's digits under its
          columns (File8's badges). Resolves with the y under those digits (P1: the cards go there) */
-      async function build(){
+      async function build(before){
         if(V) return;
-        const cx = pick ? L.cx : 430;
-        V = K.vtable(sc, Object.assign({}, L, { cx }, pick ? { rowH: 112, G: 16 } : {})); V.el.classList.add("pv-hide"); V.el.style.height = PVK.px(V.head + 2 * V.rowH);
-        V.cx0 = cx;
-        await W.place(pick ? L.cardX + 50 : 830, pvAddYs(V), L.cardH, 520); C.guard();   // (P1: a little right of the table - File8)
+        const cx = pick ? L.cx : 410;
+        V = K.vtable(sc, Object.assign({}, L, { cx, maxOnes: d.a % 10 + d.b % 10 }, pick ? { rowH: 130, G: 18 } : {})); V.el.classList.add("pv-hide"); V.el.style.height = PVK.px(V.head + 2 * V.rowH);
+        V.cx0 = cx; if(before) before(pvAddYs(V));                            // (P1: the cards go down first - they crossed the sum for a moment, user 2026-11-30)
+        await W.place(pick ? L.cardX + 50 : 850, pvAddYs(V), L.cardH, 520); C.guard();   // (P1: a little right of the table - File8; P2/P3 clear of the wider table)
         K.showTable({ el: V.el }); V.show(2); await C.wait(250);
         await V.rows[0].fill(d.a, 80); K.popTable(V.rows[0]); await V.rows[1].fill(d.b, 80); K.popTable(V.rows[1]); C.guard();
         await C.wait(300);
@@ -3235,13 +3311,10 @@ const PVModules = {
         await K.autoMove(C, V, W); C.guard();
         const ty = pick ? 330 : 320;                                          // (the written sum + its carry badge clear of the band - user 2026-11-06)
         await K.soloSum(C, V, W, V.cx0, ty, true); C.guard();
-        /* the digits: File6/File7's round badges under the columns (as File8) */
-        const S = V.rows[2], S2 = pvSplit(s), dy = S.y + V.rowH + 28;
-        for(const k of ["t", "o"]){
-          const n = K.add(sc, "div", "pv-dig pv-dig-" + k); n.textContent = String(S2[k]);
-          K.setXY(n, S.x + V.colW * (k === "o" ? 1.5 : .5), dy); K.pop(n); sfxPop(); await C.wait(350);
-        }
-        V.below = dy + 36;
+        /* (lead review 2026-11-27 in File8: "sirf animation … below the table number nahi likha aana chahiye") no digit badges under
+           the columns any more */
+        const S = V.rows[2];
+        V.below = S.y + V.rowH + 28;
         const c = CU.h2;
         await C.cue("h2", c ? [[c.t, ()=> K.beatCol(S, "t")], [c.o, ()=> K.beatCol(S, "o")]] : [[.3, ()=> K.popTable(S)]]);
         return V.below;
@@ -3255,14 +3328,19 @@ const PVModules = {
             onRight: o => K.flyToQ(C, o, W),
             sayCorrect: ()=> C.cue("correct", [[((CU[C.right("correct")] || CU.correct || {}).n) || .8, ()=> K.sayEl(W.q)]]),
             ladder: async (n, M)=>{
-              if(n === 1){ await build(); M.moveTo(Math.max(540, Math.round(W.ys[2] + W.h / 2 + 34)));   // (the cards under the written sum's "?" - user 2026-11-06)
+              if(n === 1){ await build(ys => M.moveTo(Math.max(540, Math.round(ys[2] + L.cardH / 2 + 34))));   // (the cards under the written sum's "?" - user 2026-11-06; first - 2026-11-30)
                 await C.cue("h1", [[.35, ()=> V.rows.slice(0, 2).forEach(R => K.beat(R.cubes, 50))]]); }   // WA1: "…क्या इकाइयों से नई दहाई बन रही है?"
               else if(n === 2){ M.moveTo(await merge(on => M.hide(on))); M.hide(false); }   // WA2: the options hidden meanwhile, then under the digits
               else { M.lock(); await C.say("reveal"); } } });                         // WA3: the right card lit + File8's "सही संख्या यह है।"
           return;
         }
-        await K.numpad(C, { answer: s, x: BIG.cx, y: 600, reask: "reask", target: W.q, padAt: PAD,
-          onReady: P =>{ P.hide(true); C.say("prompt").then(()=>{ P.hide(false); P.ready(); }, ()=>{}); },
+        await K.numpad(C, { answer: s, x: BIG.cx, y: 600, reask: "reask", target: W.q, padAt: PAD, split: true,   // (File6's keypad, opening by itself - lead review 2026-11-27)
+          onReady: P =>{ P.hide(true);
+            /* (user 2026-11-20, lead review as File6: "highlight the question's numbers") "76 और 22 को जोड़िए…" lights 76, then 22 - each 1.1s as it is said */
+            const cp = CU.prompt || {}, lit = e =>{ [W.a, W.b].forEach(x => x.classList.remove("pv-lit")); e.classList.add("pv-lit"); K.beat([e], 0);
+              clearTimeout(e._litT); e._litT = setTimeout(()=> e.classList.remove("pv-lit"), 1100); };
+            const at = [cp.a != null ? [cp.a, ()=> lit(W.a)] : null, cp.b != null ? [cp.b, ()=> lit(W.b)] : null].filter(Boolean);
+            (at.length ? C.cue("prompt", at) : C.say("prompt")).then(()=>{ P.hide(false); P.ready(); }, ()=>{}); },
           onOpen: P =>{ if(V) return; W.place(520, BIG.ys, BIG.h, 450); padTo(P, PAD.x); },   // (the sum to the left, the keypad beside it)
           onRight: ()=> W.fill(s),
           sayCorrect: ()=> C.cue("correct", [[((CU[C.right("correct")] || CU.correct || {}).n) || .8, ()=> K.sayEl(W.q)]]),
@@ -3319,11 +3397,13 @@ const PVModules = {
       const badge = (k, n, x, y)=>{ const e = put(add(sc, "div", "gm-badge")); e.innerHTML = '<b>' + k.name + '</b><span>' + n + '</span><i>ब्लॉक्स</i>'; setXY(e, x, y); K.pop(e); return e; };
       /* a column of one kind of block, centred in its box (x0, y0, w, h); its blocks are scene elements */
       const col = (kind, x0, y0, w, h, G)=>{
-        const rH = G * K.ROD.ar, cH = G * K.CUBE.ar, gp = Math.max(4, G * .22), rg = Math.max(5, G * .3), Q = { kind, list: [], G };
-        Q.size = kind === "t" ? rH : G;
+        /* (user 2026-11-20: "the changes you did for ones block ... make the same change ... in the game part") the ones are CG
+           wide - 1.3 x the rod's width - and og apart (were G wide, gp apart) */
+        const rH = G * K.ROD.ar, CG = Math.round(G * 1.3), og = Math.max(9, Math.round(CG * .42)), cH = CG * K.CUBE.ar, rg = Math.max(5, G * .3), Q = { kind, list: [], G };
+        Q.size = kind === "t" ? rH : CG;
         Q.at = (i, n)=>{ if(kind === "t") return { x: x0 + (w - (n * G + (n - 1) * rg)) / 2 + i * (G + rg), y: y0 + (h - rH) / 2 };
-          const cols = Math.min(n, 5), rows = Math.ceil(n / 5), bw = cols * G + (cols - 1) * gp, bh = rows * cH + (rows - 1) * gp;
-          return { x: x0 + (w - bw) / 2 + (i % 5) * (G + gp), y: y0 + (h - bh) / 2 + Math.floor(i / 5) * (cH + gp) }; };
+          const cols = Math.min(n, 5), rows = Math.ceil(n / 5), bw = cols * CG + (cols - 1) * og, bh = rows * cH + (rows - 1) * og;
+          return { x: x0 + (w - bw) / 2 + (i % 5) * (CG + og), y: y0 + (h - bh) / 2 + Math.floor(i / 5) * (cH + og) }; };
         Q.lay = ms => Q.list.forEach((b, i)=> glide(b, Q.at(i, Q.list.length), ms == null ? 240 : ms, false));
         Q.add = ()=>{ const n = Q.list.length + 1, p = Q.at(n - 1, n), b = put(K.block(sc, kind, p.x, p.y, Q.size));
           b.classList.add("gm-blk"); Q.list.push(b); K.pop(b); PVSFX.appear(); Q.lay(240); return b; };
@@ -3488,7 +3568,7 @@ const PVModules = {
           e.innerHTML = (plus ? '<i class="gm-plus">+</i>' : '') + (k ? '<span class="gm-sum gm-nums">' + String(n).split("").map(c => '<b class="gm-d">' + c + '</b>').join("") + '</span>'
             : '<span class="gm-sum"><b class="gm-d gm-dt">?</b><b class="gm-d gm-do">?</b></span>'); return e; };   // (every number in boxes, a digit each - SME 2026-11-05)
         const la = lab(KA, a, 0), lb = lab(KB, b, 1, true), ls = lab(null, 0, 2);
-        const fillD = (kind, v)=>{ const e = ls.querySelector(kind === "t" ? ".gm-dt" : ".gm-do"); e.textContent = String(v); e.classList.add("on"); K.pop(e); sfxPop(); };
+        const fillD = (kind, v)=>{ const e = ls.querySelector(kind === "t" ? ".gm-dt" : ".gm-do"); e.textContent = String(v); e.classList.add("on"); K.pop(e); sfxPop(); settleGreen(e); };
         const line = put(add(sc, "i", "gm-line")); setXY(line, LX + 22, B.y0 + 2 * rowH - 2); line.style.width = px(820 - 44);
         const cols = [0, 1, 2].map(r => ({ t: col("t", B.x0, B.y0 + r * rowH, B.cw, rowH, G), o: col("o", B.x0 + B.cw, B.y0 + r * rowH, B.cw, rowH, G) }));
         await Promise.all([cols[0].t.fill(A.t), cols[0].o.fill(A.o), cols[1].t.fill(Bn.t), cols[1].o.fill(Bn.o)]);
@@ -4095,7 +4175,7 @@ const PVLanding = {
       if(still){ids.forEach(i=>{pcs[i].querySelector("img").src="assets/game-build-unit-green.svg";pcs[i].dataset.regrouped="1";});return;}
       const group=document.createElement("div");group.className="sgp-regroup";
       Object.assign(group.style,{left:(L.MID-78)+"px",top:(L.FEET-104)+"px"});
-      group.innerHTML='<span>10 इकाइयाँ = 1 दहाई</span>';root.appendChild(group);
+      root.appendChild(group);   // (no words - the ten forms with the animation only: user 2026-11-30)
       await Promise.all(ids.map(async(i,n)=>{
         await wait(n*50);if(!active())return;
         const e=pcs[i],p=plan[i],rr=root.getBoundingClientRect(),r=e.getBoundingClientRect(),z=k_();
@@ -4108,7 +4188,6 @@ const PVLanding = {
       if(!active()){group.remove();return;}await wait(450);
       group.classList.add("linked");sound(()=>PVSFX.magic());
       ids.forEach(i=>{pcs[i].querySelector("img").src="assets/game-build-unit-green.svg";pcs[i].dataset.regrouped="1";});
-      group.querySelector("span").textContent="1 नई दहाई";
       await wait(700);group.classList.add("out");await wait(220);group.remove();
     };
     const assembleCover=async still=>{
@@ -4627,9 +4706,6 @@ function conceptTileHTML(c){
    from Safari 18.4). */
 /* @asset-sizes:begin (generated by tools/gen_asset_sizes.js - do not edit by hand) */
 const ASSET_SIZES = {
-  "assets/game-build-unit-glass.svg": 1075,
-  "assets/game-build-unit-gold.svg": 795,
-  "assets/game-build-unit-green.svg": 795,
   "assets/bg_landing_game.webp": 13874,
   "assets/bg_landing_soft2.webp": 60972,
   "assets/bgdeco_spark.svg": 220,
@@ -4664,6 +4740,9 @@ const ASSET_SIZES = {
   "assets/fonts/baloo2-600.woff2": 87020,
   "assets/fonts/baloo2-700.woff2": 86108,
   "assets/fonts/baloo2-800.woff2": 74512,
+  "assets/game-build-unit-glass.svg": 1075,
+  "assets/game-build-unit-gold.svg": 795,
+  "assets/game-build-unit-green.svg": 795,
   "assets/gif/loader.webp": 137428,
   "assets/gif/new_landing_swiftee_anim.webp": 641710,
   "assets/gif/peeking_talk_up.webp": 1561680,
@@ -5076,6 +5155,7 @@ function boot(){
     b.setAttribute("aria-disabled", ready ? "false" : "true");
     if(img) img.src = ready ? "assets/btn-play-round.svg" : "assets/btn-play-round-waiting.svg";   // HI02H11_L01_S01's round play button (review 2026-10-06)
     if(!ready){ disarmStartPulse(); b.classList.remove("sg-pop"); return; }
+    b.classList.add("sg-shown");   // (user 2026-11-20, as File6 / File4: once it has been shown it stays on screen - a replay greys it)
     if(!was){ b.classList.remove("sg-pop"); void b.offsetWidth; b.classList.add("sg-pop");
       setTimeout(()=> b.classList.remove("sg-pop"), 900); }
     armStartPulse();
@@ -5096,6 +5176,9 @@ function boot(){
     /* review 2026-10-05: "why is the sound box getting disabled - this should not happen anywhere in the game": the
        speaker is never greyed out (the QA checklist's disabled-while-the-greeting-speaks state is gone). A tap while the
        greeting is still playing is ignored, as on every speaker (replayTap), so it never restarts the line mid-way. */
+    /* user 2026-11-20 (as File6 / File4 MTG204_L01_S01, its round 26): a replay of the greeting from the speaker turns the play button
+       into the grey disabled disc (on screen, no tap, no pulse) until the line ends; then it is live again */
+    if(_greetingHeard) setStartBtnReady(false);
     play(landSrc, ()=>{ if(voEl.ended){ _greetingHeard = true; releaseStart(); } });
   };
   // any tap on the landing restarts the 5s idle timer (only once the button is live)
@@ -5307,6 +5390,7 @@ function boot(){
   };
   var _actx = null;
   M.audio = function(){
+    if(window.__devMute) return null;   // dev nav mute
     try{
       var AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
       _actx = _actx || new AC();
@@ -5999,6 +6083,27 @@ function boot(){
 /* [engine JS] DEV NAV — a review/QA slide navigator. Shows ONLY with ?dev=1 or ?nav=1 (children never
    see it). Jump to any slide by dropdown, step ◀▶, first/last, or back to the landing. Uses the
    engine's own mountSlide + state.idx; a light poll keeps the label synced when the game self-advances. */
+/* user 2026-11-20 (as File6): a MUTE button on the dev nav, for testing in silence. Every clip still PLAYS (muted), so the VO-driven
+   flow, its cues and the lip-sync keep their timing; only the speaker is off. Covers the VO, the SFX pool, the music and any other
+   <audio>/Audio (play() is wrapped), and the two WebAudio tone makers (_ac, FLNMotion.audio). Remembered across reloads
+   (localStorage "devMute"). Dev nav only: without ?dev=1 / ?nav=1 none of this runs. */
+const _devMedia = new Set();
+function devMuteInit(){
+  if(devMuteInit.done) return; devMuteInit.done = true;
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function(){ _devMedia.add(this); this.muted = !!window.__devMute; return play.apply(this, arguments); };
+  let on = false; try{ on = localStorage.getItem("devMute") === "1"; }catch(e){}
+  if(on) devSetMute(true);
+}
+function devSetMute(on){
+  window.__devMute = !!on;
+  try{ localStorage.setItem("devMute", on ? "1" : ""); }catch(e){}
+  const all = new Set(_devMedia);
+  try{ all.add(voEl); _sfxPool.forEach(m => all.add(m)); }catch(e){}
+  try{ if(typeof BGM !== "undefined" && BGM && BGM.el) all.add(BGM.el); }catch(e){}
+  document.querySelectorAll("audio,video").forEach(m => all.add(m));
+  all.forEach(m =>{ try{ if(m) m.muted = !!on; }catch(e){} });
+}
 function buildDevNav(){
   if(document.getElementById("devNav")) return;
   const bar = document.createElement("div"); bar.id = "devNav"; bar.className = "dev-nav";
@@ -6026,7 +6131,11 @@ function buildDevNav(){
     gsel.add(new Option("अंतिम स्क्रीन", "final"));
     gsel.onchange = ()=>{ const v = gsel.value; if(!v) return; const [a, p] = v.split(".");
       window.PV_GAME_JUMP = a === "final" ? { part: "final" } : { i: +a, part: p }; gsel.value = ""; go(gi); }; }
-  bar.append(land, first, prev, sel, lbl, next, last);
+  const mute = mk("", "mute / unmute all sound (dev only)"); mute.classList.add("dev-nav-mute");   // (as File8 / File6 - user 2026-11-20)
+  const paintMute = ()=>{ mute.textContent = window.__devMute ? "\u{1F507}" : "\u{1F50A}"; mute.classList.toggle("on", !!window.__devMute); };
+  mute.onclick = ()=>{ devSetMute(!window.__devMute); paintMute(); };
+  devMuteInit(); paintMute();
+  bar.append(land, first, prev, sel, lbl, next, last, mute);
   if(gi >= 0) bar.append(gsel);
   document.body.appendChild(bar);
   setInterval(sync, 300); sync();

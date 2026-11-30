@@ -137,3 +137,60 @@ Kept on page 1 only: the दहाई / इकाई words on the table (no carr
 | S4 | page 9: the written sum hidden behind the options after a wrong answer | ✅ DONE | WA1 moves the cards under the written sum's "?" (≥ its bottom + 34); with the plain head the "?" now ends at ~511, cards at 545 |
 
 Verification (muted): T1, T3, G1, G2 played through; P1 with 2 wrong answers; 0 game errors.
+
+# Round 4 — File8's common changes (2026-11-30)
+User: "the changes you did for this file [File8] of lead review and my last 3-4 commits … apply the same changes there as well". The game
+items do not apply (File10 has no game page). Choices made (user: "go ahead"): the hand on every pulse replaces the first-time-only hand
+(S3); File6's keypad as in File8 - ones box first, so the 3rd help lights the ones digit first (was 9 then 2, `cfg.ltr`); G1's 5 s
+make-ten guide kept (a guided step, not an inactivity nudge).
+
+| # | Change (from File8) | Status | How |
+|---|---|---|---|
+| 1 | The play button greys while the greeting is replayed | ✅ | `sg-shown` / `setStartBtnReady(false)` on a speaker replay, `.sg-btn.sg-shown.sg-waiting` |
+| 2 | The speaker never flashes blue between two lines | ✅ | `body.spk-busy` (on while a clip plays, off 0.7s after), `C.seq` from the page's first frame |
+| 3 | Every lit digit goes off by itself after 1.1s | ✅ | `lightDigit(card, which, on, ms)`; every call lights with 1100 |
+| 4 | More space between the cover title's words | ✅ | `.sgw-t` / `.sgw-b` `word-spacing:.12em` |
+| 5 | A number already on screen never blinks when the next line starts | ✅ | `show()` pops only what was hidden |
+| 6 | Dev menu: mute / unmute | ✅ | 🔊 / 🔇 on the dev nav (`?dev=1`), remembered (localStorage `devMute`) |
+| 7 | A green answer box goes back to normal after a moment | ✅ | `settleGreen` (the written sum's digits, the typed answer) |
+| 8 | T2 (the story): no heading | ✅ | `prompt_hi` "" - its line is still said |
+| 9 | Bigger ones | ✅ | `vtable`: the ones 1.3 x where the row has room for 16 of them (a sum row holds up to 16 before the ten is made): main 21px (was 18), P1's help 19 (16), page 1 30 (27); the gap as before; a bigger tap area (7px) |
+| 10 | Only the दहाई / इकाई word lights, not the head strip; it pulses with «… 2 दहाई और 8 इकाई …» | ✅ | `.pv-hw` spans, `beatHead` (T3 / G1); the words still fade when the carry row opens |
+| 11 | The + buttons only while blocks are added; the hand on the + at once | ✅ | T3: out after Swiftee's demo, back for the child's build; G1: in after «… दहाई और … इकाई हैं»; `childBuild` `handOn` |
+| 12 | The answer cards pulse on inactivity | ✅ | `mcq` `.idle-pulse` (G2, G3, P1) |
+| 13 | P2 / P3: the question's numbers light as they are said | ✅ | cue `prompt` (lessons.py, from the clip) |
+| 14 | The hand on every pulse (lead review 2026-11-27) | ✅ | `tapAcross`: the hand on the first block to tap - for the tens the carried ten in the head row - as the step starts, on the next after each tap, and on the idle pulse (was the first time only, `PV_FIRST_TAP`, gone); the make-ten button: the hand as it starts to pulse and on inactivity (was T3 / G1 on inactivity only, `data.idle_hand`, gone) |
+| 15 | Cue times measured from the recordings | ✅ | `frac_at`: a line cut at its sentence marks, each part timed in its own stretch of speech (the recordings' pauses) - every «शाबाश» line moved (G1's 28: 0.96s → 1.75s, where it is said); `count_cues`: each counted number at its own stretch (page 1: एक 4.49s … दस 11.18s; it was ~1s late) |
+| 16 | File6's keypad, opening by itself (G4, P2, P3) | ✅ | `numpad` `cfg.split`: the ones box first - it pulses, the digits-only pad opens beside it by itself, a digit fills it and the pad goes; then the tens box; both in: checked. 3rd help: the pad opens at each box with only its digit lit (ones first) + "कुल 1 इकाई …" / "कुल 8 दहाई …" |
+| 17 | P1-P3's 2nd help: no digits written under the table | ✅ | the merge animation only (page 1's "13" stays) |
+| 18 | Inactivity 12 s | ✅ | `IDLE_MS` 12000 and the card's `nudge_timeout_ms`; G2-G4's make-ten guide with it (G1's 5 s kept) |
+| 19 | Sound effects: never cut | ✅ | 6 pooled players, a new sound takes a free one; one nudge chime per pulse |
+| - | A bigger table on G2-G4 (File8's `PV_ADD_LAY.big`) | ✗ not done | no room: the carry row (80px) on top and the "दहाई बनाइए" button under the table - taller rows push the button off the stage |
+Verified in the browser (muted): every page opens with 0 errors; G1 / G2 / G4 played through (the hand on the +, the first ones block, the make-ten button, the carried ten; the cards pulse after 12 s; G4's keypad opens at the ones box, then the tens box); P2 with three wrong answers (no badges, the carried 1 over the sum, 3rd help 1 then 8, 81 filled); P3's 3rd help lights only 3; page 1 and P1's help: the bigger ones fit their rows. Cache version `?v=20261130a`.
+
+# Round 5 — user's fixes (2026-11-30)
+| # | Asked | Status | How |
+|---|---|---|---|
+| 1 | Cover: no text when the ones form a ten - the animation only | ✅ | `regroupCover`: the box and the ten forming stay; «10 इकाइयाँ = 1 दहाई» / «1 नई दहाई» gone |
+| 2 | No button can be tapped until the VO has finished - the «दहाई बनाइए» button could | ✅ | `body.vo-busy`: the «दहाई बनाइए» button and the carry tile take no tap while a line plays (as the blocks, cards, keys already) - page 1's button went live during «इस बटन पर टैप करिए…» |
+| 3 | Bigger blocks and tables where there is room; bigger ones, further apart, not too big beside a ten | ✅ | Page 1: rows 210 (176); T3: rows 140 (122), the table lower inside the card, the written sum further right; G1-G4 and the P2/P3 help: G 22 (18), rows 140 (122), the table a little left, the written sum and the keypads clear of it; P1's help rows 130 (112). The ones (`vtable`): as big as the most ones the page's sum row will hold (`maxOnes`) can stand with a margin, at most 1.45 x the rod's width, half their width apart (T3 / G 23-25px, were 19-21) |
+| 4 | The + buttons only when the child adds blocks | ✅ | T3: Swiftee's 23 comes in block by block with her lines, no + buttons; they come for the child's 18 (File8's T2 still shows them, greyed, for Swiftee's demo) |
+| 5 | The carry: the hand's drag three times, then after 12 s idle again until the child taps or drags; on «अब हमारे पास कुल…» the gone head words still lit | ✅ | `placeCarry`: the ghost drag with the hand three times as the step starts, three times again after every 12 s of no action, on every page (was once / without the hand on G1-G4). `.pv-vt-carry .pv-hw` hidden - no glow of the gone words |
+| 6 | The carried ten in the head row a little bigger | ✅ | the carry row 96 (80), its ten 0.84 of it (0.78): 81px (62) |
+| 7 | «दहाई बनाइए» only when a ten is to be made | ✅ | G2-G4: no greyed button from the start (`make_btn` gone); it comes with the ring once the ones are down |
+| 9 | P1: the ten forming from the ones touched the table's border | ✅ | P1's help rows 130 and its ones sized for its 16 (4 rows with a margin): measured 6px under the line, 12px over the border |
+| 10 | Turn off the translation as File8 | ✅ | both HTML files began «6<!doctype html>»: the page ran in quirks mode and the head's `notranslate` meta fell outside the head. The «6» removed - standards mode, as File8 |
+| 8 | More VO where it is silent | ⏳ recommended, not built | see the hand-over notes |
+Verified in the browser (muted): every page 0 errors, standards mode; T3, G1, G2, G3, G4 played through (no + buttons during Swiftee's demo; no «दहाई बनाइए» before the ones are down on G2-G4; the carry's drag 6 times in 22 s - 3 at once, 3 after 12 s; the tables inside the card / the stage; G4's keypad clear of the sum); P1's help (the ring and the new ten inside the row); P2 with two wrong answers; page 1 (the button takes no tap during its line). Cache version `?v=20261130d`.
+
+# Round 6 — user's fixes (2026-11-30)
+| # | Asked | Status | How |
+|---|---|---|---|
+| 1 | T3: the → button overlapped the table | ✅ | T3's table rows 126, top 100: it ends at 574 with the carry row (the → button's top is at 599); its top inside the card's edge |
+| 2 | The cards: a new order every visit | ✅ | they were shuffled every time already; the last order is now remembered across reloads too (localStorage), so a visit never repeats the one before |
+| 3 | The whole instruction panel changed instead of only its text | ✅ | G2-G4's second instruction: only the text pops (`#promptText`), the band stays as it is (it popped the whole band) |
+| 4 | A VO for the «दहाई बनाइए» button | ✅ | G2-G4: «10 इकाइयों से 1 दहाई बनती है। इस बटन पर टैप करके दहाई बनाइए।» - G1's clip (`vo_g1r_tap`, no new recording); the ring on its start, the button on «इस बटन» |
+| 5 | The keypad almost touching the written sum | ✅ | G4: the table and the sum a little left (cx 460, sum at 905) - the keypad 38px from the sum (was 13); P2 / P3: 107px (unchanged) |
+| 6 | P1: the cards overlapped the number box for a moment | ✅ | on the 1st wrong answer the cards go under the sum's place first, then the sum glides beside the table (they crossed it as it moved); measured every 40ms: 0px overlap |
+| 7 | Still translated | ✅ (verify on a fresh copy) | the page is now exactly as File8 in the browser: standards mode, `translate="no"` + `notranslate` on `<html>`, the `notranslate` meta in the head (before the «6» fix it fell outside the head). A copy that still translates is an old one: the browser's cached HTML or the deployed site (last deployed with the «6») |
+Verified in the browser (muted): every page 0 errors; T3 to its end (table 562-574 < → 599); G2 / G4 play `vo_g1r_tap` with the button; G4's keypad gap 38px; P1's first hint 0px overlap. Cache version `?v=20261130f`.

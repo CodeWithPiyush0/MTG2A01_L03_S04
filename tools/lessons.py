@@ -68,7 +68,7 @@ slides.append({
 # deck page 3 - "कुल कितने ब्लॉक्स?" Ravi and Sona with their blocks and numbers, 23 / + 18, in sync with the VO (one deck
 # line, said as three clips so the pictures can follow it - as File8)
 slides.append({
-    "id": "T2", "phase": "tutorial", "eis": "iconic", "type": "STORY_ADD", "prompt_hi": "कुल कितने ब्लॉक्स?",
+    "id": "T2", "phase": "tutorial", "eis": "iconic", "type": "STORY_ADD", "prompt_hi": "",   # (no heading - lead review as File6/File8; its line is still said)
     "audio": {"a": vo("vo_t2s_a", "रवि और सोना ब्लॉक्स से घर बना रहे हैं।"),
               "b": vo("vo_t2s_b", "रवि के पास 23 ब्लॉक्स हैं और सोना के पास 18 ब्लॉक्स हैं।"),
               "ask": vo("vo_t2s_ask", "चलिए पता करते हैं, दोनों के पास मिलाकर कुल कितने ब्लॉक्स हैं?")},
@@ -95,7 +95,7 @@ slides.append({
               "t_sum": vo("vo_t3_t_sum", "2 दहाई, 1 दहाई और 1 नई दहाई मिलाकर हुईं 4 दहाइयाँ।"),
               "total": vo("vo_t3_total", "अब हमारे पास कुल 4 दहाइयाँ और 1 इकाई हैं, यानी 41"),
               "done": vo("vo_t3_done", "शाबाश! 23 और 18 को जोड़ने पर 41 मिलता है।"), **TAP},
-    "data": {"a": 23, "b": 18, "demo": True, "idle_hand": True}})
+    "data": {"a": 23, "b": 18, "demo": True}})
 
 # deck page 5 - replaced: their blocks come together (ten of the ones become a new rod), 23 / + 18 / 41
 slides.append({
@@ -122,7 +122,7 @@ slides.append({
               "t_sum": vo("vo_g1r_t_sum", "2 दहाई, 1 दहाई और 1 नई दहाई मिलाकर हुईं 4 दहाइयाँ।"),
               "total": vo("vo_g1r_total", "अब हमारे पास कुल 4 दहाइयाँ और 3 इकाइयाँ हैं, यानी 43"),   # (deck: "…इकाइयाँ है" - हैं)
               "correct": vo("vo_g1r_correct", "शाबाश! 28 और 15 को जोड़ने पर 43 मिलता है।"), **TAP},
-    "data": {"a": 28, "b": 15, "build": True, "answer": "none", "idle_hand": True, "place_idle": 5000}})
+    "data": {"a": 28, "b": 15, "build": True, "answer": "none"}})   # (the carry's hand drag three times at once, then after 12 s idle - user 2026-11-30)
 
 
 def is_lines(au, s):
@@ -143,12 +143,14 @@ def pv_add(sid, a, b, answer, text, options=None):
           "correct": vo(f"vo_{low}r_correct", f"शाबाश! {a} और {b} का जोड़ {s} है।"),
           "reask": ASK_PICK if pick else ASK_TYPE}
     au.update(TAP)
+    if a % 10 + b % 10 >= 10:      # (the «दहाई बनाइए» button's line - G1's, the same clip: user 2026-11-30)
+        au["ten_tap"] = vo("vo_g1r_tap", "10 इकाइयों से 1 दहाई बनती है। इस बटन पर टैप करके दहाई बनाइए।")
     if pick:
         au["ask"] = vo("vo_ask_pick2", "बहुत बढ़िया! अब सही जोड़ चुनिए।")
         au["reveal"] = vo("vo_reveal_sum", "सही जोड़ वाली संख्या यह है।")       # WA3 (File8's line - the deck names none)
     else:
         is_lines(au, s)
-    d = {"a": a, "b": b, "build": False, "answer": answer, "prompt2": text, "make_btn": True}
+    d = {"a": a, "b": b, "build": False, "answer": answer, "prompt2": text}   # (no make_btn: the "दहाई बनाइए" button only when a ten is to be made - user 2026-11-30)
     if options:
         d["options"] = options
     return {"id": sid, "phase": "guided", "eis": "iconic", "type": "PV_ADD", "prompt_hi": text, "audio": au, "data": d}
@@ -226,16 +228,52 @@ def frac(cid, phrase, after=None):
     return frac_at(cid, text.index(phrase, i0))
 
 
+_SEGS = {}
+
+
+def segments(cid, k):
+    """the clip's speech as k stretches split at its k-1 longest pauses (>= 0.2s), or None when it has fewer"""
+    if (cid, k) not in _SEGS:
+        f = os.path.join(ROOT, "assets", "voiceover", cid + ".ogg"); dur = clip_len(cid); out = None
+        if dur and k > 1:
+            err = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", f, "-af", "silencedetect=n=-35dB:d=0.2", "-f", "null", "-"],
+                                 capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+            st = [float(x) for x in re.findall(r"silence_start: ([0-9.]+)", err)]; en = [float(x) for x in re.findall(r"silence_end: ([0-9.]+)", err)]
+            gaps = [(a, b) for a, b in zip(st, en) if a > 0.3 and b < dur - 0.2]
+            if len(gaps) >= k - 1:
+                gaps = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:k - 1])
+                edges = [0.28] + [x for g in gaps for x in g] + [dur - 0.36]
+                out = [(edges[2 * j], edges[2 * j + 1]) for j in range(k)]
+        _SEGS[(cid, k)] = out
+    return _SEGS[(cid, k)]
+
+
 def frac_at(cid, i):
+    """(lead review 2026-11-27 in File8, "शाबाश 34 और 25… 34 pop nahi kar raha": the recordings pause after «शाबाश!» and between
+    sentences - the line is cut at its sentence marks and each part timed within its own stretch of speech, found at the
+    recording's pauses; by the text alone a number lit during «शाबाश»)"""
     text = VO[cid]; dur = clip_len(cid)
-    pos = weight(text[:i]) / weight(text)
     if not dur:
-        return round(.06 + .88 * pos, 3)
-    return round((0.28 + pos * (dur - 0.28 - 0.36)) / dur, 3)
+        return round(.06 + .88 * weight(text[:i]) / weight(text), 3)
+    parts = [m.end() for m in re.finditer(r"[।!?—;]\s*", text) if m.end() < len(text.rstrip())]
+    segs = segments(cid, len(parts) + 1) if parts else None
+    if segs:
+        bounds = [0] + parts + [len(text)]; j = max(n for n in range(len(segs)) if bounds[n] <= i)
+        chunk = text[bounds[j]:bounds[j + 1]]; a, b = segs[j]
+        return round((a + weight(text[bounds[j]:i]) / max(1, weight(chunk)) * (b - a)) / dur, 3)
+    return round((0.28 + weight(text[:i]) / weight(text) * (dur - 0.28 - 0.36)) / dur, 3)
 
 
 def count_cues(cid, n, after):
-    """the number words एक … in a counting line, each one's start"""
+    """the number words एक … in a counting line, each one's start: the recording says each number on its own, a pause after
+    it - the last n stretches of speech are the n numbers (2026-11-30); a recording without those pauses: by the text"""
+    dur = clip_len(cid)
+    if dur:
+        err = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", os.path.join(ROOT, "assets", "voiceover", cid + ".ogg"),
+                              "-af", "silencedetect=n=-35dB:d=0.2", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+        starts = [0.28] + [float(x) for x in re.findall(r"silence_end: ([0-9.]+)", err) if 0.3 < float(x) < dur - 0.2]
+        if len(starts) >= n + 1:
+            return [round(t / dur, 3) for t in starts[-n:]]
     text, out = VO[cid], []
     i = text.index(after) + len(after)
     for w in NUMS[:n]:
@@ -309,6 +347,8 @@ for sl in slides:
                               "n": frac(au[role], str(s), after=str(b))}
         if "h2" in au:
             cues["h2"] = {"t": frac(au["h2"], f"{st} दहाइयाँ"), "o": frac(au["h2"], f"{so} इका")}
+    if sl["type"] == "MENTAL_ADD" and sl["data"].get("answer") == "numpad" and str(a) in VO[au["prompt"]]:
+        cues["prompt"] = {"a": frac(au["prompt"], str(a)), "b": frac(au["prompt"], str(b), after=str(a))}   # (lead review as File6/File8)
     if sl["type"] == "MENTAL_ADD":
         if "h2" in au and "दहाइयाँ" in VO[au["h2"]]:
             cues["h2"] = {"t": frac(au["h2"], f"{st} दहाइयाँ"), "o": frac(au["h2"], f"{so} इका")}
@@ -349,7 +389,7 @@ card = {
                               {"who": "rohan", "side": {"h": 0.9766, "ar": 0.44, "cut": 0.7574, "split": 0.4639, "px": 0.4639, "py": 0.7224, "a": 52.3, "bob": 0.0308}}]},
     "skill_description_hi": "दो अंकों की दो संख्याओं को ऊपर-नीचे लिखकर (हासिल के साथ) जोड़ता है: पहले इकाई, 10 इकाइयों से नई दहाई, फिर दहाई।",
     "phase_distribution": phase_n,
-    "scaffold_rules": {"nudge_timeout_ms": {"tutorial": 7000, "guided": 7000, "practice": 7000, "independent": 7000},
+    "scaffold_rules": {"nudge_timeout_ms": {"tutorial": 12000, "guided": 12000, "practice": 12000, "independent": 12000},   # (lead review 2026-11-27: 12s)
                        "max_attempts": 3},
     "signals_expected": ["slide_entered", "slide_completed", "pv_build_done", "pv_block_moved", "pv_ten_made", "mcq_correct",
                          "numpad_correct", "mastery_score", "lesson_completed"],
