@@ -117,7 +117,7 @@ slides.append({
               "go": vo("vo_g1_go", "बहुत बढ़िया! अब दोनों संख्याओं को जोड़ते हैं।"),
               "o_add": vo("vo_g1_o_add", "पहले इकाइयों को जोड़ते हैं।"),
               "o_sum": vo("vo_g1r_o_sum", "8 इकाई और 5 इकाई मिलाकर हुईं, 13 इकाइयाँ।"),
-              "ten_tap": vo("vo_g1r_tap", "10 इकाइयों से 1 दहाई बनती है। इस बटन पर टैप करके दहाई बनाइए।"),
+              "ten_tap": vo("vo_g1r_tap", "दहाई बनाइए।"),   # (shortened - SME / user 2026-12-01's recording)
               "ten_made": vo("vo_t1_made", "बहुत बढ़िया! 10 इकाइयों से 1 दहाई बन गई।"),   # (reused - page 1's line: user 2026-11-30)
               "ten_place": vo("vo_g1r_place", "नई दहाई को दहाई की जगह रखिए।"),
               "t_add": vo("vo_g1r_t_add", "अब दहाइयों को जोड़िए।"),
@@ -149,7 +149,7 @@ def pv_add(sid, a, b, answer, text, options=None):
     au["o_add"] = vo("vo_g1_o_add", "पहले इकाइयों को जोड़ते हैं।")
     au["t_add"] = vo("vo_g1r_t_add", "अब दहाइयों को जोड़िए।")
     if a % 10 + b % 10 >= 10:      # (the «दहाई बनाइए» button's line - G1's, the same clip: user 2026-11-30)
-        au["ten_tap"] = vo("vo_g1r_tap", "10 इकाइयों से 1 दहाई बनती है। इस बटन पर टैप करके दहाई बनाइए।")
+        au["ten_tap"] = vo("vo_g1r_tap", "दहाई बनाइए।")   # (shortened - SME / user 2026-12-01's recording)
         au["ten_made"] = vo("vo_t1_made", "बहुत बढ़िया! 10 इकाइयों से 1 दहाई बन गई।")
         au["ten_place"] = vo("vo_g1r_place", "नई दहाई को दहाई की जगह रखिए।")
     if pick:
@@ -174,7 +174,9 @@ def mental(sid, a, b, answer, text, options=None):
     au = {"prompt": ASK_PICK if pick else vo(f"vo_{low}r_prompt", f"{a} और {b} को जोड़िए और सही जोड़ टाइप करिए।"),
           "correct": vo(f"vo_{low}r_correct", f"शाबाश! {a} और {b} का जोड़ {s} है।"),
           "reask": ASK_PICK if pick else ASK_TYPE}
-    au["reveal"] = vo("vo_reveal_n", "सही संख्या यह है।")
+    if pick:   # WA3, the right card lit (File8, user 2026-12-01: not «सही संख्या यह है।» alone) - used once recorded; until then that line
+        rv = vo(f"vo_is_{s}", f"कुल {s // 10} दहाई और {s % 10} इकाई हैं, तो सही संख्या यह है।")
+        au["reveal"] = rv if os.path.exists(os.path.join(ROOT, "assets", "voiceover", rv + ".ogg")) else vo("vo_reveal_n", "सही संख्या यह है।")
     # NEW (user 2026-11-30, the help's ~8s of silence): said as ten ones become the new ten - used once recorded (tools/build_vo.py --from)
     MERGE = vo("vo_merge_ten", "देखिए, 10 इकाइयाँ मिलकर 1 नई दहाई बनाती हैं, जो दहाई में जाती है।")
     if os.path.exists(os.path.join(ROOT, "assets", "voiceover", MERGE + ".ogg")):
@@ -197,7 +199,7 @@ slides.append(mental("P3", 27, 66, "numpad", "संख्याएँ जोड
 # deck page 14: deleted. No game (the deck has none - user 2026-11-06)
 
 # deck page 15 - the end
-CEL_VO = vo("vo_cel10", "शाबाश! आपने संख्याओं को जोड़ना सीख लिया, जिनमें इकाइयों से नई दहाई बनती है।")
+CEL_VO = vo("vo_cel10", "बहुत बढ़िया, दोस्त! तुमने कमाल कर दिया!")   # (user 2026-12-01's recording: the standard end line, as File8)
 slides.append({"id": "CEL", "phase": "practice", "eis": "enactive", "type": "CELEBRATION", "prompt_hi": "",
                "audio": {"prompt": CEL_VO},
                "data": {}})
@@ -337,10 +339,21 @@ for sl in slides:
             for r_ in ("r1", "r2"):                # "…8 इकाई हैं। ब्लॉक्स की सहायता से…": the glow off as the sentence ends
                 if "।" in VO[au[r_]].rstrip("।"):
                     cues[r_]["x"] = frac(au[r_], VO[au[r_]].split("।")[1].strip().split()[0])
+            # (SME 2026-12-01: every number lit as it is said) "23 में…", "इसी तरह, 18 में…"; G1's "…सहायता से 28 बनाइए।"
+            for r_, n_ in (("r1", a), ("r2", b)):
+                cues[r_]["n"] = frac(au[r_], str(n_))
+                if "सहायता से " + str(n_) in VO[au[r_]]:
+                    cues[r_]["m"] = frac(au[r_], str(n_), after="सहायता")
+        if "build" in au and str(b) in VO[au["build"]]:   # T3: "अब आप ब्लॉक्स की सहायता से 18 बनाइए।"
+            cues["build"] = {"n": frac(au["build"], str(b))}
+        if "tens" in au and f"{at} दहाई" in VO[au["tens"]]:   # T3: "पहले 2 दहाई के लिए…" / "अब 3 इकाई के लिए…" - that digit of 23
+            cues["tens"] = {"t": frac(au["tens"], f"{at} दहाई")}
+        if "ones" in au and f"{ao} इकाई" in VO[au["ones"]]:
+            cues["ones"] = {"o": frac(au["ones"], f"{ao} इकाई")}
         if "go" in au:      # "अब दोनों संख्याओं को जोड़ते हैं।": the "+" on "दोनों", the sum row on "जोड़ते"
             cues["go"] = {"p": frac(au["go"], "दोनों"), "s": frac(au["go"], "जोड़ते")}
-        elif "prompt" in au:   # "35 और 25 को जोड़िए।": the "+" on "जोड़िए"
-            cues["prompt"] = {"p": frac(au["prompt"], "जोड़िए")}
+        elif "prompt" in au:   # "35 और 25 को जोड़िए।": the "+" on "जोड़िए"; 35 and 25 lit as said (SME 2026-12-01)
+            cues["prompt"] = {"p": frac(au["prompt"], "जोड़िए"), "a": frac(au["prompt"], str(a)), "b": frac(au["prompt"], str(b), after=str(a))}
         if "o_sum" in au:
             cues["o_sum"] = {"a": frac(au["o_sum"], f"{ao} इकाई"), "b": frac(au["o_sum"], f"{bo} इकाई", after="और"),
                              "s": frac(au["o_sum"], f"{ao + bo} इका", after="मिलाकर")}
@@ -351,7 +364,8 @@ for sl in slides:
         if "ten_know" in au:
             cues["ten_know"] = {"r": frac(au["ten_know"], "10 इकाइयाँ")}
         if "ten_tap" in au:
-            cues["ten_tap"] = {"r": frac(au["ten_tap"], VO[au["ten_tap"]].split()[0]), "b": frac(au["ten_tap"], "इस बटन")}
+            r_ = frac(au["ten_tap"], VO[au["ten_tap"]].split()[0])            # (the short «दहाई बनाइए।» - 2026-12-01: the button with the ring)
+            cues["ten_tap"] = {"r": r_, "b": frac(au["ten_tap"], "इस बटन") if "इस बटन" in VO[au["ten_tap"]] else r_}
         for role in ("done", "correct", "correct_late"):
             if role in au:
                 cues[role] = {"a": frac(au[role], str(a)), "b": frac(au[role], str(b), after=str(a)),
@@ -367,6 +381,8 @@ for sl in slides:
             if role in au:
                 cues[role] = {"a": frac(au[role], str(a)), "b": frac(au[role], str(b), after=str(a)),
                               "n": frac(au[role], str(s), after=str(b))}
+    if "reveal" in au and "यह है" in VO[au["reveal"]]:   # the cards' 3rd wrong answer: the hand on the right card on "यह है" (SME 2026-12-01)
+        cues["reveal"] = {"h": frac(au["reveal"], "यह है")}
     if cues:
         d["cues"] = cues
 

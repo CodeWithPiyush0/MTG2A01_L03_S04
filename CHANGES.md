@@ -214,3 +214,26 @@ User: "use the existing VOs … give me the list of the VO that need to be newly
 | G2-G4, before the tens | «अब दहाइयों को जोड़िए।» | reused - G1's `vo_g1r_t_add` |
 | P1-P3's 2nd help, as ten ones become the new ten (~8s silent) | «देखिए, 10 इकाइयाँ मिलकर 1 नई दहाई बनाती हैं, जो दहाई में जाती है।» | **NEW - to record** (`vo_merge_ten`; on the pages once its clip is in - lessons.py) |
 The manifest lists `vo_merge_ten` as TO RECORD. Verified in the browser (muted, VO logged): G1, G2, G4, T3 play every line in order; every page 0 errors. Cache version `?v=20261130i`.
+
+## Round 9 - 2026-12-01: the new recordings, File8's SME rules, the SME's File10 review
+| Asked | Status | How it is built |
+|---|---|---|
+| "I've added new VOs for the file10 … incorporate those VOs" | ✅ | All 85 lines re-recorded (`assets/voiceover/voiceovers/` → kept in `vo_recordings/2026-12-01/`), finished by `tools/build_vo.py --from` into `assets/voiceover/*.ogg`; every cue re-measured on them (T1's count 1 s apart, checked against the clip's pauses). `vo_merge_ten` now plays in P1-P3's 2nd help. Two texts follow the recordings: `vo_g1r_tap` «दहाई बनाइए।» (the SME's shortened line - G1-G4; the ring and the button come with it) and `vo_cel10` «बहुत बढ़िया, दोस्त! तुमने कमाल कर दिया!» (File8's end line) - matched by sound, to be confirmed |
+| "Same rules jo first wali file me update karrhe ho" - highlights ("P2: same highlight ka issue … orange cards … common in both the file"; "G2: sync karne h (saari slides me)") | ✅ | File8's `sayEl`: P2/P3's yellow card on every number said, synced to the clip - T1's 13, T2 23/18, T3 23/18 (and their digits, «…से 18 बनाइए»), T4 23/18/41, G1 28/15 (both mentions), G2-G4 prompts, every last line (a, b and the sum) |
+| T1: "pulsate while counting" | ✅ | Each counted cube pulses 1.5x (it was 1.16x) and stays lit with a warm glow until the total (the old lit state was cancelled by a later rule) |
+| G1: "Plus button for 10 and ones ka deactive" | ✅ | `childBuild` (T3's 18, G1's 28 and 15): the ones + grey until the tens are made; the hand back on the + 1.5s after the last tap (File8's T2 rule) |
+| G2: "sahi jod wali snkhya yeh hain… to hand nudge ajaye" | ✅ | `pvReveal`: G2, G3, P1's 3rd wrong card - the hand on the right card on «यह है», there until it is tapped |
+| "inactivity pe … jo last VO hogi, inactivity pe woi play ho" (all) | ✅ | The reminder is the last help's line: the cards - the 1st help, the 2nd (its blocks beat again), the right-answer line with the hand; the keypads (P2, P3, G4) - h1 / h2 / «कुल X इकाई…» then «कुल X दहाई…»; before any help the short ask |
+| Every keypad page: the hand | ✅ | File8's: the hand on the box 1s, then the keypad opens by itself and the hand goes (P2, P3, G4 - every box, after wrong answers too) |
+| P1: "second wrong attempt … table … size thoda badha dein" | ✅ | `growSolo`: the sum row alone grows 1.35x into the empty room; the written sum (and its carry badge) stays, the cards under it |
+| G3: "dahai banaiye ke liye VO short" | ✅ | The new short recording of `vo_g1r_tap` |
+| P1's 3rd wrong line (File8's rule) | TO GENERATE | `vo_is_96` «कुल 9 दहाई और 6 इकाई हैं, तो सही संख्या यह है।» - until recorded «सही संख्या यह है।» (the hand already comes on «यह है») |
+Verified in the browser (muted): T1 mid-count; the highlights logged against the clips (T2, T3, T4, G1, G2, P1, P2); T3 / G1 - an early ones + tap adds nothing; G2 / P1 - after each wrong card, 14s idle: the 1st help, the 2nd, the right-answer line with the hand on the card; P2 / G4 - the same on the keypad, the hand on each box before it opens; T3, G1, G3 played through (VO in order); all 12 pages 0 console errors. Cache version `?v=20261201b`.
+
+### 2026-12-01 (Round 10) - highlight, table, end button
+| Asked | Status | How it is built |
+|---|---|---|
+| "why its adding a line between both the digit when it highlights … highlight the numbers just like file8" | ✅ | The T1-card rule (`.pv-num.pv-lit`) also matched the written sum's cards and filled the strip between their digits: it is for a plain card only now (`:not(.pv-vc)`) - each digit box lights on its own, as File8 |
+| "the table on the hint screen of g2/g3 still feels small (in file8 its okay)" | ✅ | G2 / G3: once the sum row stands alone it grows 1.2x into the room at its left (`growSolo`, as P1) - its rods 138px tall (File8's 123), the written sum and the cards where they were |
+| "the end celebration screen the next button should not be tapable (do not make it disable)" | ✅ | `#endBtn{pointer-events:none}` and no keyboard focus - it looks exactly as before; a tap does nothing (so the `proceed_next` signal is no longer sent from it) - the same in both files |
+Verified in the browser (muted): G2's highlight - only the digit boxes lit; G2's grown table clear of the written sum and the cards; the end arrow - a tap does nothing, it looks the same; 0 console errors. Cache version `?v=20261201c`.

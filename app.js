@@ -1571,7 +1571,8 @@ Object.assign(PVK, (function(){
       const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{
         if(!C.alive() || busy || over) return;
         idlePulse(true);
-        busy = true; C.say(cfg.reask || "ask").then(()=>{ busy = false; arm(); }, ()=>{}); }, IDLE_MS); };
+        busy = true; const r = M.reask || cfg.reask || "ask";                    // (M.reask: the last help's line - SME 2026-12-01)
+        Promise.resolve(typeof r === "function" ? r() : C.say(r)).then(()=>{ busy = false; arm(); }, ()=>{}); }, IDLE_MS); };
       async function onWrong(o){
         wrong++; busy = true; clearTimeout(idleT);
         try{ XAPI.send("question_answered", { slide_id: slide.id, type: slide.type, phase: slide.phase }, { is_correct: false, attempt: wrong, score: 0 }); }catch(e){}
@@ -1705,13 +1706,18 @@ Object.assign(PVK, (function(){
         if(SPLIT){ if(stepping){ arm(); return; } if(guide != null) lightSplit(); else if(sbx()[cur]) K.repulse(sbx()[cur]); }   // (the keypad is open by itself: no hand on the box)
         else if(!open){ if(C.slide.type === "MENTAL_ADD") K.repulse(cfg.nudge || ans); else placeNudge(cfg.nudge || ans); }   // (user 2026-11-20, lead review as File6: no hand on the practice pages, the box pulses)
         else if(guide != null) lightKey(); else if(typed.length >= N) K.repulse(ok);   // the answer counter's hand (the decks); cfg.nudge: G4's one box (user 2026-11-02)
-        busy = true; C.say(P.reask || cfg.reask || "prompt").then(()=>{ busy = false; arm(); }, ()=>{}); }, IDLE_MS); };
+        busy = true; const r = P.reask || cfg.reask || "prompt";                // (P.reask: the last help's line - SME 2026-12-01)
+        Promise.resolve(typeof r === "function" ? r() : C.say(r)).then(()=>{ busy = false; arm(); }, ()=>{}); }, IDLE_MS); };
       const openPad = ()=>{ if(open || over) return; open = true; stopNudge(); pad.classList.remove("pv-hide"); pop(pad); ans.classList.add("open"); render(); arm();
         if(SPLIT && guide != null) lightSplit();
         if(cfg.onOpen && !(SPLIT && opened)) cfg.onOpen(P); opened = true; };   // (cfg.onOpen: the page moves things as the keypad comes - P2/P3, the game; split: the 1st time only)
       /* [split] the box to fill: it pulses and the pad comes in beside it by itself */
       const cuePlace = ()=>{ cur = nextBox(); render(); if(cur < 0 || !C.alive() || over) return;
-        setTimeout(()=>{ if(C.alive() && ready && !open && !busy && !over && !stepping) openPad(); }, 260); };
+        /* (File8, user 2026-12-01: "hand nudge should show in each page where the keypad need to show, even though user does not have
+           to tap on it") the hand on the box first, then the keypad opens by itself and the hand goes with it (openPad) */
+        const nh = $("nudgeHand"), had = !!(nh && nh.classList.contains("show")), bx = sbx()[cur];   // (File10: the split boxes are sbx() - "boxes" is a flag here)
+        if(!had && bx) placeNudge(bx);
+        setTimeout(()=>{ if(C.alive() && ready && !open && !busy && !over && !stepping) openPad(); else if(!had) stopNudge(); }, had ? 260 : 1000); };
       ans.onclick = ()=>{ if(!C.alive() || busy) return; if(SPLIT){ if(ready && !open && !stepping) openPad(); return; } if(!open) PVSFX.tap(); openPad(); };
       P.open = SPLIT ? ()=>{} : openPad;                                 // (split: it opens when its box's turn comes - P.ready)
       async function check(){
@@ -1848,25 +1854,29 @@ Object.assign(PVK, (function(){
   function childBuild(C, T, n, S){
     const want = { t: Math.floor(n / 10), o: n % 10 };
     return new Promise(res =>{
-      let idleT = 0, fin = false;
+      let idleT = 0, fin = false, handT = 0;
       (C.waits = C.waits || []).push({ live: ()=> !fin, busy: ()=> false });
       const cnt = k => T.list(k).length;
       const next = ()=> cnt("t") < want.t ? "t" : (cnt("o") < want.o ? "o" : null);
       const vo = idleVo(C, ()=>{ const k = fin ? null : next(); return k ? "vo_idle_build_" + k : null; });
       const sync = ()=>{ const nx = next();
-        ["t", "o"].forEach(k =>{ const g = S[k], full = cnt(k) >= want[k]; g.plus.classList.toggle("off", full); g.classList.toggle("pv-done", full);
+        /* (SME 2026-12-01: "Plus button for 10 and ones ka deactive") the ones + stays inactive until the tens are made */
+        ["t", "o"].forEach(k =>{ const g = S[k], full = cnt(k) >= want[k], wait = k === "o" && cnt("t") < want.t;
+          g.plus.classList.toggle("off", full || wait); g.classList.toggle("pv-done", full);
           g.classList.toggle("pulse", k === nx); }); };
       /* (user 2026-11-20, lead review as File6: "a hand on the + buttons") the hand on the + to press as the step starts, on the other + once its column is
          full, and again on inactivity (it was on inactivity only) */
       const handOn = ()=>{ if(!C.alive() || fin) return; const k = next(); if(k) placeNudge(S[k].dot || S[k].plus); };
       const arm = ()=>{ clearTimeout(idleT); idleT = setTimeout(()=>{ if(!C.alive() || fin) return; const k = next(); if(k){ K.repulse(S[k]); handOn(); } arm(); }, IDLE_MS); };
-      const check = ()=>{ if(next() || fin) return; fin = true; clearTimeout(idleT); stopNudge(); vo.stop();
+      const check = ()=>{ if(next() || fin) return; fin = true; clearTimeout(idleT); clearTimeout(handT); stopNudge(); vo.stop();
         ["t", "o"].forEach(k =>{ S[k].plus.onclick = null; S[k].classList.remove("pulse"); });
         setTimeout(res, 450); };
       ["t", "o"].forEach(k =>{ const g = S[k];
-        g.plus.onclick = ()=>{ if(!C.alive() || fin || cnt(k) >= want[k]) return; stopNudge(); PVSFX.tap(); T.addBlock(k);
+        g.plus.onclick = ()=>{ if(!C.alive() || fin || cnt(k) >= want[k] || (k === "o" && cnt("t") < want.t)) return; stopNudge(); PVSFX.tap(); T.addBlock(k);
           GameBus.emit("pv_block_added", { slide_id: C.slide.id, kind: k, count: cnt(k) }); sync(); check(); arm(); vo.arm();
-          if(cnt(k) >= want[k] && next()) setTimeout(handOn, 350); };   // (its column full: the hand moves on to the other +)
+          /* the hand goes while the child taps and is back on the + to press 1.5s after the last tap (File8, SME 2026-12-01); its
+             column full: on the other + at once */
+          clearTimeout(handT); handT = setTimeout(handOn, cnt(k) >= want[k] && next() ? 350 : 1500); };
       });
       sync(); arm(); vo.arm(); check(); setTimeout(handOn, 350);
     });
@@ -2216,7 +2226,11 @@ Object.assign(PVK, (function(){
     return W;
   }
   /* a part of the written sum "says" (the File7 beat) */
-  const sayEl = e =>{ if(!e) return; e.classList.remove("pv-say"); void e.offsetWidth; e.classList.add("pv-say"); };
+  /* a number "says": P2/P3's highlight on every page, as File8 (SME 2026-12-01: "same highlight ka issue … orange cards") - its boxes
+     yellow for 1.1s with a beat, the number lit before it off */
+  const sayEl = (e, ms)=>{ if(!e) return; const P = e.parentNode;
+    if(P) [...P.children].forEach(x =>{ if(x !== e && x.classList.contains("pv-lit")){ x.classList.remove("pv-lit"); clearTimeout(x._litT); } });
+    e.classList.add("pv-lit"); K.beat([e], 0); clearTimeout(e._litT); e._litT = setTimeout(()=> e.classList.remove("pv-lit"), ms || 1100); };
   /* the child moves one kind (the ones, then the tens - deck: "Tens are disabled") from the first two rows into the sum
      row: those blocks pulse, each tapped one flies down and leaves its grey copy; the other kind is dimmed meanwhile */
   async function moveKind(C, V, kind){
@@ -2367,7 +2381,19 @@ Object.assign(PVK, (function(){
     C.guard();
     await C.wait(250);
   }
-  return { vtable, vcards, sayEl, moveKind, autoMove, soloSum, makeButton, childMake, regroup, placeCarry };
+  /* the sum row alone (soloSum) grows by s about (px0, its middle) - its table and blocks together, in one layer; the written sum
+     stays where it is. Resolves with the table's new bottom (File8, SME 2026-12-01 - P1: "the final table seems small and there are
+     some empty space") */
+  async function growSolo(C, V, s, px0){
+    const S = V.rows[2], py = S.y + V.rowH / 2;
+    const g = add(V.sc, "div", "pv-grow", "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;transform-origin:" + px(px0) + " " + px(py));
+    g.appendChild(V.solo); S.all().forEach(b => g.appendChild(b));
+    if(K.reduce()) g.style.scale = String(s);
+    else await g.animate([{ scale: "1" }, { scale: String(s) }], { duration: 560, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" }).finished.catch(()=>{});
+    C.guard();
+    return py + (S.y + V.rowH - py) * s;
+  }
+  return { vtable, vcards, sayEl, moveKind, autoMove, soloSum, makeButton, childMake, regroup, placeCarry, growSolo };
 })());
 /* the stacked table's sizes: inside the tutorial card / under the header band (the three rows, a rod tall each, in the
    room each screen has); cards: the written sum's column (x, card height) */
@@ -2510,9 +2536,15 @@ function pvPair(TA, TB, cx, gap, minHalf){
 /* [pv regroup add] File8's keypad 3rd help (MENTAL_ADD WA3): only the right keys work, the ones first - "कुल 1 इकाई है, तो सही
    संख्या यह है।"; once that key is typed, the tens line; idle meanwhile "सही संख्या यह है।" */
 async function pvKeysHelp(C, P){
-  P.reask = "reveal"; P.guideKeys();
-  P.onGuide = g =>{ if(g === 1) C.say("is_t").catch(()=>{}); };
+  P.reask = "is_o"; P.guideKeys();                                        // (idle: the box's own line again - File8, user 2026-12-01)
+  P.onGuide = g =>{ if(g === 1){ P.reask = "is_t"; C.say("is_t").catch(()=>{}); } };
   await C.say("is_o");
+}
+/* the cards' 3rd wrong answer: "सही जोड़ वाली संख्या यह है।" / "कुल 9 दहाई और 6 इकाई हैं, तो सही संख्या यह है।" - the hand comes on the
+   right card on "यह है" and stays until it is tapped (SME 2026-12-01: "sahi jod wali snkhya yeh hain… to hand nudge ajaye") */
+function pvReveal(C, M){
+  const h = ((C.slide.data.cues || {}).reveal || {}).h, on = ()=>{ if(C.alive() && M.right && M.right.isConnected) placeNudge(M.right); };
+  return h != null ? C.cue("reveal", [[h, on]]) : C.say("reveal").then(on);
 }
 function pvCelebrate(){ sfxCorrect(); try{ confettiCannon(); }catch(e){} setSwMood("happy"); }
 /* the story screen of T1 (deck page 2): the two people's portraits over their blocks - Meera's 25, Aman's own 13 in grey -
@@ -3015,7 +3047,8 @@ const PVModules = {
       const below = V.y + V.head + V.rowH + L.gap;
       const btn = K.makeBtn(sc, L.cx, below);
       const card = K.numCard(sc, d.n, L.cx, below, L.cardH); card.classList.add("pv-hide");
-      const lit = i =>{ const b = T.cubes[i]; if(!b) return; b.classList.add("pv-on"); K.beat([b], 0); PVSFX.tap(); };
+      const lit = i =>{ const b = T.cubes[i]; if(!b) return; b.classList.add("pv-on", "pv-counted"); PVSFX.tap();
+        if(!K.reduce()) b.animate([{ scale: "1" }, { scale: "1.5", offset: .35 }, { scale: ".94", offset: .7 }, { scale: "1" }], { duration: 640, easing: "ease-out" }); };   // (a bigger pulse - SME 2026-12-01; it was 1.16)
       K.run(C, async ()=>{
         await C.wait(250); K.showTable({ el: V.el }); PVSFX.appear(); await C.wait(250);
         for(let i = 0; i < d.n; i++){ T.addBlock("o"); await C.wait(60); }
@@ -3035,7 +3068,7 @@ const PVModules = {
         await C.wait(500);
         await C.cue("rest", (CU.rest || []).map((f, i)=> [f, ()=> lit(i)]));
         const ct = CU.total || { t: .25, o: .45, n: .8 };
-        await C.cue("total", [[ct.t, ()=>{ T.cubes.forEach(b => b.classList.remove("pv-on")); K.beat([T.th], 0); K.sweep(T.rods, 0); }],
+        await C.cue("total", [[ct.t, ()=>{ T.cubes.forEach(b => b.classList.remove("pv-on", "pv-counted")); K.beat([T.th], 0); K.sweep(T.rods, 0); }],
                               [ct.o, ()=>{ K.beat([T.oh], 0); K.sweep(T.cubes, 90); }],
                               [ct.n, ()=>{ K.show(card); sfxPop(); K.sayEl(card); }]]);
         await C.wait(400);
@@ -3072,8 +3105,8 @@ const PVModules = {
           await C.cue("a", names("a", [[(CU.a || { bld: .5 }).bld, ()=>{ [pA, pB].forEach(e =>{ if(e.classList.contains("pv-hide")) K.show(e); });
                                          drop(gA); setTimeout(()=> C.alive() && drop(gB), 300); }]]));
           const cb = CU.b || { a: .2, b: .7 };
-          await C.cue("b", names("b", [[cb.a, ()=>{ K.show(W.a); sfxPop(); K.beat(gA.all(), 30); }],
-                                       [cb.b, ()=>{ K.show(W.b); sfxPop(); K.beat(gB.all(), 30); }]]));
+          await C.cue("b", names("b", [[cb.a, ()=>{ K.show(W.a); sfxPop(); K.beat(gA.all(), 30); K.sayEl(W.a); }],
+                                       [cb.b, ()=>{ K.show(W.b); sfxPop(); K.beat(gB.all(), 30); K.sayEl(W.b); }]]));
           /* "…दोनों के पास मिलाकर…": the "+" on "दोनों", the line and the two empty boxes on "मिलाकर" (user 2026-10-29) */
           const ca = CU.ask || { p: .4, q: .55 };
           await C.cue("ask", [[ca.p, ()=>{ K.show(W.plus); sfxPop(); }],
@@ -3099,11 +3132,11 @@ const PVModules = {
                 W.carry(); sfxPop();                                     // (the carried ten over the written sum - user 2026-11-06)
                 try{ playSfxFile("sfx_correct", 0.5); }catch(e){} }, 260); }); }))); };
         const ce = CU.eq || { a: .1, op: .3, b: .45, eq: .65, n: .85 };
-        await C.cue("eq", [[ce.a, ()=>{ K.show(pA); gA.all().forEach(x => K.show(x)); K.show(W.a); sfxPop(); }],
+        await C.cue("eq", [[ce.a, ()=>{ K.show(pA); gA.all().forEach(x => K.show(x)); K.show(W.a); sfxPop(); K.sayEl(W.a); }],
                            [ce.op, ()=>{ K.show(W.plus); }],
-                           [ce.b, ()=>{ K.show(pB); gB.all().forEach(x => K.show(x)); K.show(W.b); sfxPop(); }],
+                           [ce.b, ()=>{ K.show(pB); gB.all().forEach(x => K.show(x)); K.show(W.b); sfxPop(); K.sayEl(W.b); }],
                            [ce.eq, ()=>{ K.show(W.line); K.show(W.q); fly(); }],
-                           [ce.n, ()=>{ W.fill(s); sfxCorrect(); }]]);
+                           [ce.n, ()=>{ W.fill(s); sfxCorrect(); K.sayEl(W.q); }]]);
         await C.wait(500);
         try{ confettiCannon(); }catch(e){} setSwMood("happy");
         await C.cue("tot", names("tot", [[(CU.tot || { n: .7 }).n, ()=>{ K.beat(gS.all(), 30); K.sayEl(W.q); }]]));
@@ -3131,7 +3164,8 @@ const PVModules = {
         if(src && src.bar.isConnected) K.glide(src.bar, { x: src.bar._x, y: topFor(n) + L.head + n * L.rowH + 16 }, 600, false);   // (the + buttons stay under the table)
         return Promise.all([V.moveBy(dy, 600), W.place(L.cardX, pvAddYs(V), L.cardH, 600)]); };
       const digits = (card, role)=>{ const c = CU[role] || { t: .4, o: .7 };
-        return C.cue(role, [[c.t, ()=>{ K.lightDigit(card, "t", true, 1100); K.beatHead(V, "t"); }], [c.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o", true, 1100); K.beatHead(V, "o"); }]])
+        return C.cue(role, [[c.t, ()=>{ card.classList.remove("pv-lit"); K.lightDigit(card, "t", true, 1100); K.beatHead(V, "t"); }], [c.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o", true, 1100); K.beatHead(V, "o"); }]]
+          .concat(c.n != null ? [[c.n, ()=> K.sayEl(card)]] : []))   // (the number, off as its digits are named - SME 2026-12-01)
           .then(()=>{ K.lightDigit(card, "o", false); }); };
       K.run(C, async ()=>{
         await C.wait(250);
@@ -3145,13 +3179,14 @@ const PVModules = {
         /* Swiftee's 23 with the + buttons, her hand tapping them (user 2026-11-30: "show the plus button with hand nudge showing how its
            been adding"); the buttons go after it and come back for the child's 18 */
         src.show(); [src.t, src.o].forEach(g => g.classList.add("demo", "off"));
-        await Promise.all([C.say("tens"), C.wait(600).then(()=> K.demoAdd(C, H, src.t, R0, A.t, "t"))]);
-        await Promise.all([C.say("ones"), C.wait(600).then(()=> K.demoAdd(C, H, src.o, R0, A.o, "o"))]);
+        const dg = (role, k)=> CU[role] ? C.cue(role, [[CU[role][k], ()=> K.lightDigit(W.a, k, true, 1100)]]) : C.say(role);   // (SME 2026-12-01)
+        await Promise.all([dg("tens", "t"), C.wait(600).then(()=> K.demoAdd(C, H, src.t, R0, A.t, "t"))]);
+        await Promise.all([dg("ones", "o"), C.wait(600).then(()=> K.demoAdd(C, H, src.o, R0, A.o, "o"))]);
         H.off(); V.lightRow(0, false); src.show(false);
         await grow(2); C.guard(); V.lightRow(1); K.show(W.b); sfxPop();
         await digits(W.b, "r2");
         [src.t, src.o].forEach(g => g.classList.remove("demo", "off", "pv-done"));
-        src.show(); await C.say("build");                                      // (the + buttons back for the child's build)
+        src.show(); await (CU.build ? C.cue("build", [[CU.build.n, ()=> K.sayEl(W.b)]]) : C.say("build"));   // (the + buttons back for the child's build; the 18 lit - SME 2026-12-01)
         await K.childBuild(C, R1, d.b, src); C.guard();
         GameBus.emit("pv_build_done", { slide_id: slide.id });
         V.lightRow(1, false);
@@ -3207,7 +3242,9 @@ const PVModules = {
             const card = R.r ? W.b : W.a, c = CU[role] || { t: .2, o: .4 };
             const off = ()=> K.lightDigit(card, "o", false);                  // (SME 2026-10-30: off as "…4 इकाई हैं।" ends, not with the clip)
             await C.cue(role, [[c.t, ()=>{ K.lightDigit(card, "t", true, 1100); K.beatHead(V, "t"); }], [c.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o", true, 1100); K.beatHead(V, "o"); }]]
-              .concat(c.x ? [[c.x, off]] : []));
+              .concat(c.x ? [[c.x, off]] : [])
+              .concat(c.n != null ? [[c.n, ()=> K.sayEl(card)], [c.t, ()=> card.classList.remove("pv-lit")]] : [])   // (the 28, off as its digits are named - SME 2026-12-01)
+              .concat(c.m != null ? [[c.m, ()=> K.sayEl(card)]] : []));
             K.lightDigit(card, "o", false);
             src.show(); await C.wait(400);                                     // (the + buttons only now, to add the blocks)
             await K.childBuild(C, R, n, src); C.guard();
@@ -3236,7 +3273,8 @@ const PVModules = {
            regroup brings it in then */
         const mk = null;
         await C.wait(250);
-        await C.cue("prompt", [[(CU.prompt || { p: .45 }).p, plusIn]]);   // "35 और 25 को जोड़िए।": the "+" on "जोड़िए"
+        const cpr = CU.prompt || { p: .45 };                                  // "35 और 25 को जोड़िए।": the "+" on "जोड़िए"; 35, 25 lit (SME 2026-12-01)
+        await C.cue("prompt", [[cpr.p, plusIn]].concat(cpr.a != null ? [[cpr.a, ()=> K.sayEl(W.a)], [cpr.b, ()=> K.sayEl(W.b)]] : []));
         if(C.has("o_add")) await C.say("o_add");                          // («पहले इकाइयों को जोड़ते हैं।» - G1's, user 2026-11-30)
         await K.moveKind(C, V, "o");
         if(s % 10 < d.a % 10) await K.regroup(C, V, W, { btn: mk || undefined, tap: C.has("ten_tap") ? "ten_tap" : null, place: C.has("ten_place") ? "ten_place" : null, bx: V.cx, by: V.y + V.H + 14 });   // («10 इकाइयों से 1 दहाई बनती है। इस बटन पर…», «नई दहाई को दहाई की जगह रखिए।» - user 2026-11-30)
@@ -3249,11 +3287,13 @@ const PVModules = {
         if(d.answer === "mcq"){
           const asking = C.say("ask");
           await K.soloSum(C, V, W, 560, 300, true);                     // (lower: the carry badge clears the band - user 2026-11-06)
+          await K.growSolo(C, V, 1.2, 768);                                   // (bigger, into the room at its left - it felt small beside File8's; the written sum and the cards stay - user 2026-12-01)
           await K.mcq(C, { options: d.options, answer: s, y: 300 + L.head + L.rowH + 46, reask: "reask",
             onReady: M =>{ M.open(); asking.then(()=> M.ready(), ()=>{}); },
             onRight: o => K.flyToQ(C, o, W),
-            sayCorrect: ()=> C.cue("correct", [[((CU[C.right("correct")] || CU.correct || {}).n) || .8, ()=> K.sayEl(W.q)]]),
-            ladder: async (n, M)=>{ if(n === 1) await C.say("h1"); else if(n === 2) await h2(); else { M.lock(); await C.say("reveal"); } } });   // (WA3: the right card lit, the others faded + File8's "सही जोड़ वाली संख्या यह है।")
+            sayCorrect: ()=> pvAddSay(C, W, "correct"),
+            ladder: async (n, M)=>{ if(n === 1){ await C.say("h1"); M.reask = "h1"; } else if(n === 2){ await h2(); M.reask = h2; }
+              else { M.lock(); await pvReveal(C, M); M.reask = ()=> pvReveal(C, M); } } });   // (WA3: the right card lit, the others faded + File8's "सही जोड़ वाली संख्या यह है।" - the hand on "यह है", 2026-12-01)
           return;
         }
       });
@@ -3269,7 +3309,7 @@ const PVModules = {
           onReady: P => P.ready(),
           onRight: ()=> W.fill(s),
           sayCorrect: ()=> pvAddSay(C, W, "correct"),
-          ladder: async (n, P)=>{ if(n === 1) await C.say("h1"); else if(n === 2) await h2(); else await pvKeysHelp(C, P); } });
+          ladder: async (n, P)=>{ if(n === 1){ await C.say("h1"); P.reask = "h1"; } else if(n === 2){ await h2(); P.reask = h2; } else await pvKeysHelp(C, P); } });   // (idle: the last help's line - 2026-12-01)
       }
     }
   },
@@ -3320,8 +3360,10 @@ const PVModules = {
            the columns any more */
         const S = V.rows[2];
         V.below = S.y + V.rowH + 28;
+        if(pick) V.below = (await K.growSolo(C, V, 1.35, 450)) + 28;           // (P1: bigger, into the empty room - the written sum stays; SME 2026-12-01)
         const c = CU.h2;
-        await C.cue("h2", c ? [[c.t, ()=> K.beatCol(S, "t")], [c.o, ()=> K.beatCol(S, "o")]] : [[.3, ()=> K.popTable(S)]]);
+        V.sayH2 = ()=> C.cue("h2", c ? [[c.t, ()=> K.beatCol(S, "t")], [c.o, ()=> K.beatCol(S, "o")]] : [[.3, ()=> K.popTable(S)]]);
+        await V.sayH2();
         return V.below;
       }
       K.run(C, async ()=>{
@@ -3331,12 +3373,13 @@ const PVModules = {
           await K.mcq(C, { options: d.options, answer: s, y: Y0, reask: "reask",
             onReady: M =>{ M.open(); C.say("prompt").then(()=> M.ready(), ()=>{}); },
             onRight: o => K.flyToQ(C, o, W),
-            sayCorrect: ()=> C.cue("correct", [[((CU[C.right("correct")] || CU.correct || {}).n) || .8, ()=> K.sayEl(W.q)]]),
+            sayCorrect: ()=> pvAddSay(C, W, "correct"),
             ladder: async (n, M)=>{
               if(n === 1){ await build(ys => M.moveTo(Math.max(540, Math.round(ys[2] + L.cardH / 2 + 34))));   // (the cards under the written sum's "?" - user 2026-11-06; first - 2026-11-30)
-                await C.cue("h1", [[.35, ()=> V.rows.slice(0, 2).forEach(R => K.beat(R.cubes, 50))]]); }   // WA1: "…क्या इकाइयों से नई दहाई बन रही है?"
-              else if(n === 2){ M.moveTo(await merge(on => M.hide(on))); M.hide(false); }   // WA2: the options hidden meanwhile, then under the digits
-              else { M.lock(); await C.say("reveal"); } } });                         // WA3: the right card lit + File8's "सही संख्या यह है।"
+                const h1 = ()=> C.cue("h1", [[.35, ()=> V.rows.slice(0, 2).forEach(R => K.beat(R.cubes, 50))]]);   // WA1: "…क्या इकाइयों से नई दहाई बन रही है?"
+                await h1(); M.reask = h1; }                                      // (idle: the last help's line - SME 2026-12-01)
+              else if(n === 2){ M.moveTo(await merge(on => M.hide(on))); M.hide(false); M.reask = V.sayH2; }   // WA2: the options hidden meanwhile, then under the table
+              else { M.lock(); await pvReveal(C, M); M.reask = ()=> pvReveal(C, M); } } });   // WA3: the right card lit + «कुल 9 दहाई और 6 इकाई हैं…», the hand on "यह है" (2026-12-01)
           return;
         }
         await K.numpad(C, { answer: s, x: BIG.cx, y: 600, reask: "reask", target: W.q, padAt: PAD, split: true,   // (File6's keypad, opening by itself - lead review 2026-11-27)
@@ -3348,10 +3391,10 @@ const PVModules = {
             (at.length ? C.cue("prompt", at) : C.say("prompt")).then(()=>{ P.hide(false); P.ready(); }, ()=>{}); },
           onOpen: P =>{ if(V) return; W.place(520, BIG.ys, BIG.h, 450); padTo(P, PAD.x); },   // (the sum to the left, the keypad beside it)
           onRight: ()=> W.fill(s),
-          sayCorrect: ()=> C.cue("correct", [[((CU[C.right("correct")] || CU.correct || {}).n) || .8, ()=> K.sayEl(W.q)]]),
+          sayCorrect: ()=> pvAddSay(C, W, "correct"),
           /* WA1: the wiggle only (deck); WA2: the keypad to the right first (File8: it never covers the sum), the blocks built and
              merged + "ध्यान से देखिए, नई दहाई को मिलाकर कुल 8 दहाइयाँ और 1 इकाई हैं।"; WA3: the right keys in turn, 8 then 1 */
-          ladder: async (n, P)=>{ if(n === 2){ await padTo(P, PAD_BY_TABLE_X, 450); await merge(()=>{}); await padTo(P, PAD_BY_TABLE_X, 520); }
+          ladder: async (n, P)=>{ if(n === 2){ await padTo(P, PAD_BY_TABLE_X, 450); await merge(()=>{}); await padTo(P, PAD_BY_TABLE_X, 520); P.reask = V.sayH2; }
             else if(n >= 3) await pvKeysHelp(C, P); } });
       });
     }
@@ -3733,6 +3776,7 @@ const PVModules = {
       runValidator();
       setNavActive(false);
       const eb = $("endBtn"); eb.classList.add("show", "hint-glow");
+      eb.tabIndex = -1;                                                       // (not tappable - it looks as it is, user 2026-12-01; style.css #endBtn)
       state.endBtnPending = false;
       if(new URLSearchParams(location.search).has("dev") && !$("dlResults")){
         const dl = document.createElement("button"); dl.id = "dlResults"; dl.textContent = "⬇ results JSON";
@@ -4780,90 +4824,91 @@ const ASSET_SIZES = {
   "assets/sw_head_talking.webp": 37384,
   "assets/sw_head_tryagain.webp": 48836,
   "assets/voiceover/sfx_celebrate.ogg": 8344,
-  "assets/voiceover/vo_ask_pick.ogg": 6682,
-  "assets/voiceover/vo_ask_pick2.ogg": 12832,
-  "assets/voiceover/vo_ask_type.ogg": 7041,
-  "assets/voiceover/vo_cel10.ogg": 28941,
-  "assets/voiceover/vo_g1_go.ogg": 14436,
-  "assets/voiceover/vo_g1_intro.ogg": 14829,
-  "assets/voiceover/vo_g1_o_add.ogg": 9016,
-  "assets/voiceover/vo_g1r_correct.ogg": 20440,
-  "assets/voiceover/vo_g1r_o_sum.ogg": 17163,
-  "assets/voiceover/vo_g1r_place.ogg": 12011,
-  "assets/voiceover/vo_g1r_r1.ogg": 26043,
-  "assets/voiceover/vo_g1r_r2.ogg": 26782,
-  "assets/voiceover/vo_g1r_t_add.ogg": 8799,
-  "assets/voiceover/vo_g1r_t_sum.ogg": 22644,
-  "assets/voiceover/vo_g1r_tap.ogg": 23665,
-  "assets/voiceover/vo_g1r_total.ogg": 22793,
-  "assets/voiceover/vo_g2r_correct.ogg": 16827,
-  "assets/voiceover/vo_g2r_correct_late.ogg": 11882,
-  "assets/voiceover/vo_g2r_h2.ogg": 24331,
-  "assets/voiceover/vo_g2r_prompt.ogg": 10278,
-  "assets/voiceover/vo_g3r_correct.ogg": 17848,
-  "assets/voiceover/vo_g3r_correct_late.ogg": 12840,
-  "assets/voiceover/vo_g3r_h2.ogg": 24014,
-  "assets/voiceover/vo_g3r_prompt.ogg": 10944,
-  "assets/voiceover/vo_g4r_correct.ogg": 18008,
-  "assets/voiceover/vo_g4r_correct_late.ogg": 12305,
-  "assets/voiceover/vo_g4r_h2.ogg": 23416,
-  "assets/voiceover/vo_g4r_prompt.ogg": 17167,
-  "assets/voiceover/vo_h1_pick.ogg": 13662,
-  "assets/voiceover/vo_h1_type.ogg": 13465,
-  "assets/voiceover/vo_idle_build_o.ogg": 6567,
-  "assets/voiceover/vo_idle_build_t.ogg": 7253,
-  "assets/voiceover/vo_is_o1.ogg": 13395,
-  "assets/voiceover/vo_is_o2.ogg": 14468,
-  "assets/voiceover/vo_is_o3.ogg": 14824,
-  "assets/voiceover/vo_is_t8.ogg": 14732,
-  "assets/voiceover/vo_is_t9.ogg": 13255,
-  "assets/voiceover/vo_landing.ogg": 39399,
-  "assets/voiceover/vo_new_ten_q.ogg": 18086,
-  "assets/voiceover/vo_p1r_correct.ogg": 18064,
-  "assets/voiceover/vo_p1r_correct_late.ogg": 13087,
-  "assets/voiceover/vo_p2r_correct.ogg": 19241,
-  "assets/voiceover/vo_p2r_correct_late.ogg": 14213,
-  "assets/voiceover/vo_p2r_h2.ogg": 23179,
-  "assets/voiceover/vo_p2r_prompt.ogg": 18659,
-  "assets/voiceover/vo_p3r_correct.ogg": 18261,
-  "assets/voiceover/vo_p3r_correct_late.ogg": 13304,
-  "assets/voiceover/vo_p3r_h2.ogg": 23494,
-  "assets/voiceover/vo_p3r_prompt.ogg": 17510,
-  "assets/voiceover/vo_pt_guided.ogg": 21856,
-  "assets/voiceover/vo_pt_practice.ogg": 8776,
-  "assets/voiceover/vo_pt_tutorial.ogg": 18002,
-  "assets/voiceover/vo_reveal_n.ogg": 8374,
-  "assets/voiceover/vo_reveal_sum.ogg": 9583,
-  "assets/voiceover/vo_t1_count.ogg": 42509,
-  "assets/voiceover/vo_t1_know.ogg": 20432,
-  "assets/voiceover/vo_t1_made.ogg": 20549,
-  "assets/voiceover/vo_t1_move.ogg": 13678,
-  "assets/voiceover/vo_t1_rest.ogg": 17171,
-  "assets/voiceover/vo_t1_tap.ogg": 13838,
-  "assets/voiceover/vo_t1_total.ogg": 20820,
-  "assets/voiceover/vo_t2_go.ogg": 13389,
-  "assets/voiceover/vo_t2_intro.ogg": 16484,
-  "assets/voiceover/vo_t2_o_add.ogg": 8677,
-  "assets/voiceover/vo_t2_ones.ogg": 12368,
-  "assets/voiceover/vo_t2_r1.ogg": 15398,
-  "assets/voiceover/vo_t2_t_add.ogg": 9228,
-  "assets/voiceover/vo_t2_tens.ogg": 13776,
-  "assets/voiceover/vo_t2s_a.ogg": 13231,
-  "assets/voiceover/vo_t2s_ask.ogg": 19195,
-  "assets/voiceover/vo_t2s_b.ogg": 21599,
-  "assets/voiceover/vo_t3_build.ogg": 15874,
-  "assets/voiceover/vo_t3_done.ogg": 19796,
-  "assets/voiceover/vo_t3_head.ogg": 13471,
-  "assets/voiceover/vo_t3_know.ogg": 19627,
-  "assets/voiceover/vo_t3_o_sum.ogg": 17032,
-  "assets/voiceover/vo_t3_place.ogg": 12701,
-  "assets/voiceover/vo_t3_r2.ogg": 16647,
-  "assets/voiceover/vo_t3_t_sum.ogg": 22809,
-  "assets/voiceover/vo_t3_total.ogg": 22285,
-  "assets/voiceover/vo_t4_eq.ogg": 12078,
-  "assets/voiceover/vo_t4_tot.ogg": 16765,
-  "assets/voiceover/vo_tap_o.ogg": 9724,
-  "assets/voiceover/vo_tap_t.ogg": 10630
+  "assets/voiceover/vo_ask_pick.ogg": 6502,
+  "assets/voiceover/vo_ask_pick2.ogg": 11761,
+  "assets/voiceover/vo_ask_type.ogg": 7322,
+  "assets/voiceover/vo_cel10.ogg": 13633,
+  "assets/voiceover/vo_g1_go.ogg": 14345,
+  "assets/voiceover/vo_g1_intro.ogg": 8779,
+  "assets/voiceover/vo_g1_o_add.ogg": 8405,
+  "assets/voiceover/vo_g1r_correct.ogg": 20455,
+  "assets/voiceover/vo_g1r_o_sum.ogg": 18228,
+  "assets/voiceover/vo_g1r_place.ogg": 11466,
+  "assets/voiceover/vo_g1r_r1.ogg": 24035,
+  "assets/voiceover/vo_g1r_r2.ogg": 21332,
+  "assets/voiceover/vo_g1r_t_add.ogg": 7669,
+  "assets/voiceover/vo_g1r_t_sum.ogg": 24951,
+  "assets/voiceover/vo_g1r_tap.ogg": 6134,
+  "assets/voiceover/vo_g1r_total.ogg": 23622,
+  "assets/voiceover/vo_g2r_correct.ogg": 15628,
+  "assets/voiceover/vo_g2r_correct_late.ogg": 12381,
+  "assets/voiceover/vo_g2r_h2.ogg": 26995,
+  "assets/voiceover/vo_g2r_prompt.ogg": 10316,
+  "assets/voiceover/vo_g3r_correct.ogg": 17416,
+  "assets/voiceover/vo_g3r_correct_late.ogg": 14253,
+  "assets/voiceover/vo_g3r_h2.ogg": 24320,
+  "assets/voiceover/vo_g3r_prompt.ogg": 11390,
+  "assets/voiceover/vo_g4r_correct.ogg": 18173,
+  "assets/voiceover/vo_g4r_correct_late.ogg": 13462,
+  "assets/voiceover/vo_g4r_h2.ogg": 25409,
+  "assets/voiceover/vo_g4r_prompt.ogg": 18418,
+  "assets/voiceover/vo_h1_pick.ogg": 12389,
+  "assets/voiceover/vo_h1_type.ogg": 14319,
+  "assets/voiceover/vo_idle_build_o.ogg": 6438,
+  "assets/voiceover/vo_idle_build_t.ogg": 7054,
+  "assets/voiceover/vo_is_o1.ogg": 13254,
+  "assets/voiceover/vo_is_o2.ogg": 14215,
+  "assets/voiceover/vo_is_o3.ogg": 14626,
+  "assets/voiceover/vo_is_t8.ogg": 16527,
+  "assets/voiceover/vo_is_t9.ogg": 13465,
+  "assets/voiceover/vo_landing.ogg": 34564,
+  "assets/voiceover/vo_merge_ten.ogg": 22753,
+  "assets/voiceover/vo_new_ten_q.ogg": 17791,
+  "assets/voiceover/vo_p1r_correct.ogg": 17779,
+  "assets/voiceover/vo_p1r_correct_late.ogg": 13791,
+  "assets/voiceover/vo_p2r_correct.ogg": 19688,
+  "assets/voiceover/vo_p2r_correct_late.ogg": 14498,
+  "assets/voiceover/vo_p2r_h2.ogg": 24769,
+  "assets/voiceover/vo_p2r_prompt.ogg": 19356,
+  "assets/voiceover/vo_p3r_correct.ogg": 17871,
+  "assets/voiceover/vo_p3r_correct_late.ogg": 14816,
+  "assets/voiceover/vo_p3r_h2.ogg": 24543,
+  "assets/voiceover/vo_p3r_prompt.ogg": 18643,
+  "assets/voiceover/vo_pt_guided.ogg": 19934,
+  "assets/voiceover/vo_pt_practice.ogg": 7945,
+  "assets/voiceover/vo_pt_tutorial.ogg": 19163,
+  "assets/voiceover/vo_reveal_n.ogg": 9093,
+  "assets/voiceover/vo_reveal_sum.ogg": 7797,
+  "assets/voiceover/vo_t1_count.ogg": 51467,
+  "assets/voiceover/vo_t1_know.ogg": 17836,
+  "assets/voiceover/vo_t1_made.ogg": 13652,
+  "assets/voiceover/vo_t1_move.ogg": 10567,
+  "assets/voiceover/vo_t1_rest.ogg": 17474,
+  "assets/voiceover/vo_t1_tap.ogg": 12765,
+  "assets/voiceover/vo_t1_total.ogg": 21501,
+  "assets/voiceover/vo_t2_go.ogg": 13458,
+  "assets/voiceover/vo_t2_intro.ogg": 16611,
+  "assets/voiceover/vo_t2_o_add.ogg": 8656,
+  "assets/voiceover/vo_t2_ones.ogg": 13517,
+  "assets/voiceover/vo_t2_r1.ogg": 16084,
+  "assets/voiceover/vo_t2_t_add.ogg": 7555,
+  "assets/voiceover/vo_t2_tens.ogg": 12839,
+  "assets/voiceover/vo_t2s_a.ogg": 14931,
+  "assets/voiceover/vo_t2s_ask.ogg": 16939,
+  "assets/voiceover/vo_t2s_b.ogg": 18593,
+  "assets/voiceover/vo_t3_build.ogg": 17351,
+  "assets/voiceover/vo_t3_done.ogg": 19962,
+  "assets/voiceover/vo_t3_head.ogg": 12477,
+  "assets/voiceover/vo_t3_know.ogg": 18290,
+  "assets/voiceover/vo_t3_o_sum.ogg": 20409,
+  "assets/voiceover/vo_t3_place.ogg": 13117,
+  "assets/voiceover/vo_t3_r2.ogg": 17495,
+  "assets/voiceover/vo_t3_t_sum.ogg": 26662,
+  "assets/voiceover/vo_t3_total.ogg": 21061,
+  "assets/voiceover/vo_t4_eq.ogg": 13589,
+  "assets/voiceover/vo_t4_tot.ogg": 15873,
+  "assets/voiceover/vo_tap_o.ogg": 9344,
+  "assets/voiceover/vo_tap_t.ogg": 9086
 };
 /* @asset-sizes:end */
 const Assets = (function(){
