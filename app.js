@@ -4015,16 +4015,24 @@ const PVLanding = {
         '<pattern id="sgPaint" patternUnits="userSpaceOnUse" width="21" height="80" patternTransform="rotate(7)">' +
         '<rect width="7" height="80" fill="#A93816"/><rect x="7" width="3" height="80" fill="#932C10"/>' +
         '<rect x="10" width="7" height="80" fill="#B4421C"/><rect x="17" width="4" height="80" fill="#9E3214"/></pattern>' +
-        '<path id="sgArc"/></defs>' +
-        '<text class="sgw-b" transform="translate(0 4.8)"><textPath href="#sgArc" startOffset="50%" text-anchor="middle"></textPath></text>' +
-        '<text class="sgw-t"><textPath href="#sgArc" startOffset="50%" text-anchor="middle"></textPath></text></svg>' +
+        '</defs><g class="sgw-words"></g></svg>' +
         '<span class="sr-only"></span>';
-      ttl.querySelectorAll("textPath").forEach(p => p.textContent = txt); ttl.lastChild.textContent = txt;
-      const fit = ()=>{ const svg = ttl.firstChild, t = svg.querySelector("text"), fs = parseFloat(getComputedStyle(ttl).fontSize) || 60;
-        const len = t.getComputedTextLength() || txt.length * fs * .45, pad = 14, W = len + 2 * pad + 8, sag = Math.round(W * .045);
+      ttl.lastChild.textContent = txt;
+      /* (user 2026-12-03: "no gap between any text … all the text should be under the shiro rekha") each WORD is one straight run of
+         text - shaped whole, its top line unbroken - set on the arc at its own point and turned to its slope; only the words have gaps
+         between them (a textPath placed each letter on the curve by itself, and the top line broke between them) */
+      const words = txt.split(/\s+/).filter(Boolean);
+      const fit = ()=>{ const svg = ttl.firstChild, G = svg.querySelector(".sgw-words"), fs = parseFloat(getComputedStyle(ttl).fontSize) || 60;
+        G.innerHTML = words.map(w => '<g><text class="sgw-b" text-anchor="middle">' + w + '</text><text class="sgw-t" text-anchor="middle">' + w + '</text></g>').join("");
+        const ws = [...G.querySelectorAll(".sgw-t")].map((t, i)=> t.getComputedTextLength() || words[i].length * fs * .45);
+        const sp = fs * .38, len = ws.reduce((x, y)=> x + y, 0) + sp * (words.length - 1), pad = 14, W = len + 2 * pad + 8, sag = Math.round(W * .045);
         const base = fs * 1.05 + sag + pad;                                     // the ends' baseline; the middle rises by sag
         svg.setAttribute("width", W.toFixed(0)); svg.setAttribute("height", (base + fs * .38 + pad).toFixed(0));
-        svg.querySelector("#sgArc").setAttribute("d", "M " + pad + " " + base + " Q " + (W / 2) + " " + (base - 2 * sag) + " " + (W - pad) + " " + base); };
+        let x = W / 2 - len / 2;
+        [...G.children].forEach((g, i)=>{ const cx = x + ws[i] / 2; x += ws[i] + sp;
+          const u = (cx - pad) / (W - 2 * pad), y = base - 4 * sag * u * (1 - u), ang = Math.atan2(-4 * sag * (1 - 2 * u), W - 2 * pad) * 180 / Math.PI;
+          g.children[0].setAttribute("transform", "translate(" + cx.toFixed(1) + " " + (y + 4.8).toFixed(1) + ") rotate(" + ang.toFixed(2) + ")");
+          g.children[1].setAttribute("transform", "translate(" + cx.toFixed(1) + " " + y.toFixed(1) + ") rotate(" + ang.toFixed(2) + ")"); }); };
       fit(); if(document.fonts && document.fonts.ready) document.fonts.ready.then(fit); }
     const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const kids = [...root.querySelectorAll(".sgp-kid")], pcs = [...root.querySelectorAll(".sgp-pc")];

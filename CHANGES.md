@@ -290,3 +290,9 @@ Verified in the browser (muted): a block tap plays sfx_block only; P2's 1st wron
 | G4: "its upper part still gets hidden behind the instruction panel and its not centered aligned" | ✅ | G4 now has G1-G3's centred table (it stood left all along for a keypad that comes only at the end - and its top-left corner went under Swiftee's circle in the band); as the typing starts the table + written sum slide left and shrink to 0.9x (`zoomLayer.move`), 8px down, so the keypad fits beside them - the three centred, the table's corner clear of the band. Measured: tapping 3-4px from the centre, with the keypad 1-3px |
 | "I've added new VOs so implement those as well" | ✅ | `vo_p2r_h1`, `vo_p3r_h1` (the user's .wav, kept in `vo_recordings/2026-12-03/`) finished by `tools/build_vo.py --from`: P2 / P3's 1st wrong answer now says them, each digit lit as it is named (cues measured from the clips); `vo_is_96` still TO GENERATE |
 Verified in the browser (muted): G4 before / with the keypad measured and screenshotted; P2's 1st wrong - the new line, its digits lit; every page 0 console errors. Cache version `?v=20261203j`.
+
+## 2026-12-03 (8) - the cover title: one top line per word
+| Asked | Status | How it is built |
+|---|---|---|
+| "no gap between any text (yes there will be gap between word) … all the text should be under the shiro rekha" (both files) | ✅ | The title was a textPath on the arc - the browser set each letter cluster on the curve by itself and the top line broke between them. Now each word is one straight run of text (shaped whole, its shirorekha unbroken), placed on the same arc at its own point and turned to its slope; the paint, the white rim and the dark shadow as before |
+Verified in the browser (muted): the cover title zoomed in both files - each word one unbroken top line; 0 console errors. Cache version `?v=20261203k`.
