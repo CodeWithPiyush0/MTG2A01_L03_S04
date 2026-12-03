@@ -184,8 +184,11 @@ def mental(sid, a, b, answer, text, options=None):
     if pick:   # WA1: the tables built + this line; WA2: the blocks merged + "ब्लॉक्स को गिनिए…"; WA3: the right card lit
         au["h1"] = vo("vo_new_ten_q", "ध्यान से देखिए, क्या इकाइयों से नई दहाई बन रही है?")
         au["h2"] = H_PICK
-    else:      # WA1: a wiggle; WA2: the blocks built and merged + this line; WA3: the keys in turn (File8's lines)
+    else:      # WA1: the line below with the digits lit (user 2026-12-03 - it was a wiggle only); WA2: the blocks built and merged + h2; WA3: the keys
         is_lines(au, s)
+        (at_, ao_), (bt_, bo_) = split(a), split(b)
+        h1t = vo(f"vo_{low}r_h1", f"ध्यान से देखिए— {ao_} इकाई और {bo_} इकाई; {at_} दहाई और {bt_} दहाई। अब सही जोड़ टाइप करिए।")   # (File8's line - used once recorded)
+        au["h1t"] = h1t if os.path.exists(os.path.join(ROOT, "assets", "voiceover", h1t + ".ogg")) else vo("vo_new_ten_q", "ध्यान से देखिए, क्या इकाइयों से नई दहाई बन रही है?")
         au["h2"] = vo(f"vo_{low}r_h2", f"ध्यान से देखिए, नई दहाई को मिलाकर कुल {st} दहाइयाँ और {so} {'इकाई' if so == 1 else 'इकाइयाँ'} हैं।")
     d = {"a": a, "b": b, "answer": answer}
     if options:
@@ -374,6 +377,15 @@ for sl in slides:
             cues["h2"] = {"t": frac(au["h2"], f"{st} दहाइयाँ"), "o": frac(au["h2"], f"{so} इका")}
     if sl["type"] == "MENTAL_ADD" and sl["data"].get("answer") == "numpad" and str(a) in VO[au["prompt"]]:
         cues["prompt"] = {"a": frac(au["prompt"], str(a)), "b": frac(au["prompt"], str(b), after=str(a))}   # (lead review as File6/File8)
+    if sl["type"] == "MENTAL_ADD" and "h1t" in au:   # the keypad's 1st help: the digits lit as named (user 2026-12-03)
+        t_ = VO[au["h1t"]]
+        if "इकाई और" in t_:
+            cues["h1t"] = {"ao": frac(au["h1t"], t_.split("— ")[1].split(" और")[0]),
+                           "bo": frac(au["h1t"], t_.split("और ")[1].split(";")[0], after=t_.split("— ")[1].split(" और")[0]),
+                           "at": frac(au["h1t"], t_.split("; ")[1].split(" और")[0]),
+                           "bt": frac(au["h1t"], t_.split("; ")[1].split("और ")[1].split("।")[0], after=t_.split("; ")[1].split(" और")[0])}
+        else:
+            cues["h1t"] = {"o": frac(au["h1t"], "इकाइयों"), "t": frac(au["h1t"], "नई दहाई")}
     if sl["type"] == "MENTAL_ADD":
         if "h2" in au and "दहाइयाँ" in VO[au["h2"]]:
             cues["h2"] = {"t": frac(au["h2"], f"{st} दहाइयाँ"), "o": frac(au["h2"], f"{so} इका")}

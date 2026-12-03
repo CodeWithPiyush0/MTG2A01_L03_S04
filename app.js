@@ -879,7 +879,10 @@ placeNudge = (function(base){
     const r = el.getBoundingClientRect(), sw = host.getBoundingClientRect();
     const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--scale")) || 1;
     const w = r.width / scale, h = r.height / scale, cx = (r.left - sw.left) / scale + w / 2;
-    const tipY = (r.top - sw.top) / scale + h - Math.min(h * 0.35, 26);
+    /* (user 2026-12-03: "the hand nudge on the plus button … hiding the plus icon") a + / − button: the fingertip on its lower rim,
+       under the sign - elsewhere on the target's lower part, as before */
+    const sign = el.classList && (el.classList.contains("pv-plus") || el.classList.contains("gm-pm"));
+    const tipY = (r.top - sw.top) / scale + h - (sign ? 6 : Math.min(h * 0.35, 26));
     const stageW = sw.width / scale, stageH = sw.height / scale;
     nh.style.left = Math.max(0, Math.min(stageW - NH.W, cx - NH.TIP_X)) + "px";
     nh.style.top = Math.max(0, Math.min(stageH - NH.H, tipY - NH.TIP_Y)) + "px";
@@ -946,6 +949,10 @@ const PVSFX = (function(){
     s.connect(f).connect(g).connect(c.destination); s.start(t0); s.stop(t0 + dur + 0.02); }
   return {
     tap(){ if(!ok("tap", 40)) return; tone(1500, 950, .05, .13, "triangle"); noise(.03, 3400, 2600, .12); },
+    /* a + button tap: MTG2A01_L03_S01's (Ananya's) own sound, assets/sfx/sfx_block (lead review 2026-12-03) - the tap tone if it fails */
+    plus(){ if(!ok("plus", 40)) return; playSfxFile("sfx_block", 0.7, ()=> this.tap()); },
+    /* a block tapped / moved: the same file, as Ananya's transfer() plays it the moment the block goes (user 2026-12-03) */
+    block(){ if(!ok("block", 40)) return; playSfxFile("sfx_block", 0.7, ()=> this.land()); },
     appear(){ if(!ok("appear", 55)) return; tone(240, 560, .11, .16, "sine"); tone(480, 1120, .09, .05, "triangle", .01); },
     pop(){ this.appear(); },
     magic(){ if(!ok("magic", 70)) return;
@@ -1238,7 +1245,7 @@ Object.assign(PVK, (function(){
         if([...T.rods, ...T.cubes].some(b => b._gl)){ T._settle = setTimeout(again, 120); return; } T.relayout(220, null, true); }, ms + 80); } };
     T.list = kind => kind === "t" ? T.rods : T.cubes;
     /* a new block on the next place of its column, popping in */
-    T.addBlock = kind =>{ PVSFX.appear(); const list = T.list(kind), p = T.slot(kind, list.length, list.length + 1);
+    T.addBlock = (kind, quiet)=>{ if(!quiet) PVSFX.appear(); const list = T.list(kind), p = T.slot(kind, list.length, list.length + 1);   // (quiet: a + tap - its own sound)
       const b = K.block(sc, kind, p.x, p.y, kind === "t" ? rH : G); list.push(b); pop(b); T.relayout(260, b); return b; };
     /* the number built "one by one" (deck: "Show the PV tables with the numbers built using blocks one by one") */
     T.fill = async (n, step)=>{ const t = Math.floor(n / 10), u = n % 10;
@@ -1270,7 +1277,8 @@ Object.assign(PVK, (function(){
     /* [pv regroup add] a rod from the carry row is small: it grows to the row's rod size as it flies */
     if(b._kind === "t" && S.rH && Math.abs(b._h - S.rH) > 1) K.resize(b, S.rH / ROD.ar, S.rH, ms == null ? 620 : ms);
     b.style.zIndex = 30; S.relayout(ms == null ? 620 : ms, b);
-    return glide(b, p, ms == null ? 620 : ms, true).then(()=>{ b.style.zIndex = ""; K.knock(); S.relayout(220); });
+    PVSFX.block();                                                           // (Ananya's block sound as it goes - no knock on landing, user 2026-12-03)
+    return glide(b, p, ms == null ? 620 : ms, true).then(()=>{ b.style.zIndex = ""; S.relayout(220); });
   }
   /* highlight a set one after another (the VO naming them) */
   /* a new ten blinks twice as it forms; .pv-new then goes, or the blink would play again whenever a later highlight
@@ -1398,7 +1406,7 @@ Object.assign(PVK, (function(){
         b.classList.add("pv-tap");
         b.onclick = ()=>{
           if(!C.alive() || !b.classList.contains("pv-tap")) return;
-          stopNudge(); b.onclick = null; flying++; PVSFX.tap();                     // (its tap sound at once - user 2026-11-30)
+          stopNudge(); b.onclick = null; flying++;                                  // (its sound at once: transfer's - Ananya's block sound, 2026-12-03)
           pool().forEach(x => x.classList.remove("pulse"));
           const A = from.find(T => T.list(b._kind).includes(b));
           K.transfer(b, A, S).then(()=>{ flying--; GameBus.emit("pv_block_moved", { slide_id: C.slide.id, kind: b._kind }); done(); });
@@ -1834,7 +1842,7 @@ Object.assign(PVK, (function(){
   /* Swiftee's hand taps a + button n times - her demo: that half lit for its turn, the other grey */
   async function demoAdd(C, H, g, T, n, kind){
     g.classList.remove("off");
-    for(let j = 0; j < n; j++){ await H.tap(K.centre(g.dot || g.plus, C.sc)); C.guard(); PVSFX.tap(); T.addBlock(kind); await C.wait(260); }
+    for(let j = 0; j < n; j++){ await H.tap(K.centre(g.dot || g.plus, C.sc)); C.guard(); PVSFX.plus(); T.addBlock(kind, true); await C.wait(260); }
     g.classList.add("off");
   }
   /* SME review 5 (2026-10-26): the 7s inactivity reminder - after 7s with no action the step's own line ("अब दहाई बनाइए।",
@@ -1872,7 +1880,7 @@ Object.assign(PVK, (function(){
         ["t", "o"].forEach(k =>{ S[k].plus.onclick = null; S[k].classList.remove("pulse"); });
         setTimeout(res, 450); };
       ["t", "o"].forEach(k =>{ const g = S[k];
-        g.plus.onclick = ()=>{ if(!C.alive() || fin || cnt(k) >= want[k] || (k === "o" && cnt("t") < want.t)) return; stopNudge(); PVSFX.tap(); T.addBlock(k);
+        g.plus.onclick = ()=>{ if(!C.alive() || fin || cnt(k) >= want[k] || (k === "o" && cnt("t") < want.t)) return; stopNudge(); PVSFX.plus(); T.addBlock(k, true);
           GameBus.emit("pv_block_added", { slide_id: C.slide.id, kind: k, count: cnt(k) }); sync(); check(); arm(); vo.arm();
           /* the hand goes while the child taps and is back on the + to press 1.5s after the last tap (File8, SME 2026-12-01); its
              column full: on the other + at once */
@@ -2117,7 +2125,7 @@ Object.assign(PVK, (function(){
        round (P1's 16 touched its border - user 2026-11-30), at most 1.45 x the rod's width, half their width apart */
     const G0 = o.G, rH = Math.min(G0 * K.ROD.ar, Math.round(o.rowH * .82)), rW = rH / K.ROD.ar, rg = Math.max(5, Math.round(G0 * .55));
     const rows1 = Math.max(2, Math.ceil((o.maxOnes || 15) / 5));
-    const G = Math.round(Math.max(G0 * .9, Math.min(rW * 1.45, o.rowH * .76 / (rows1 * K.CUBE.ar + (rows1 - 1) * .5)))), g = Math.max(6, Math.round(G * .5)), cH = G * K.CUBE.ar;
+    const G = Math.round(Math.max(rW * .9, Math.min(rW * (o.onesK || 1.1), o.rowH * .76 / (rows1 * K.CUBE.ar + (rows1 - 1) * .5)))), g = Math.max(6, Math.round(G * .5)), cH = G * K.CUBE.ar;
     const head = o.head || 44, rowH = o.rowH, colW = Math.round(9 * G0 + 8 * rg + 24), W = 2 * colW, x = o.cx - W / 2, fs = Math.round(head * .6);
     const el = add(sc, "div", "pv-table pv-vt", "width:" + px(W) + ";height:" + px(head + 3 * rowH) + ";--head:" + px(head));
     const lab = { t: "दहाई", o: "इकाई" };
@@ -2149,7 +2157,7 @@ Object.assign(PVK, (function(){
         clearTimeout(R._settle); R._settle = setTimeout(function again(){ if(!sc.isConnected) return;
           if([...R.rods, ...R.cubes].some(b => b._gl)){ R._settle = setTimeout(again, 120); return; }
           R.rods.forEach((b, j)=> go(b, R.tensXY(j), 220)); R.cubes.forEach((b, i)=> go(b, R.onesXY(i), 220)); }, ms + 80); };
-      R.addBlock = kind =>{ PVSFX.appear(); const list = R.list(kind), p = R.slot(kind, list.length, list.length + 1);
+      R.addBlock = (kind, quiet)=>{ if(!quiet) PVSFX.appear(); const list = R.list(kind), p = R.slot(kind, list.length, list.length + 1);   // (quiet: a + tap - its own sound)
         const b = K.block(sc, kind, p.x, p.y, kind === "t" ? rH : G); b._row = r; list.push(b); pop(b); R.relayout(260, b); return b; };
       R.fill = async (n, step)=>{ for(let j = 0; j < Math.floor(n / 10); j++){ R.addBlock("t"); await wait(step == null ? 110 : step); }
         for(let i = 0; i < n % 10; i++){ R.addBlock("o"); await wait(step == null ? 90 : step * .8); } };
@@ -2393,7 +2401,31 @@ Object.assign(PVK, (function(){
     C.guard();
     return py + (S.y + V.rowH - py) * s;
   }
-  return { vtable, vcards, sayEl, moveKind, autoMove, soloSum, makeButton, childMake, regroup, placeCarry, growSolo };
+  /* a layer for a stacked table and its written sum that can be shown smaller for a while (user 2026-12-03: "when adding the
+     blocks the table should get little smaller to adjust the plus buttons and after adding all the blocks, the table size gets
+     increase"): whatever is made in Z.el scales together about (cx, y) - the table's top middle. Z.to(s, ms) - as File8 */
+  function zoomLayer(sc, cx, y){
+    const el = add(sc, "div", "pv-zoom", "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;transform-origin:" + px(cx) + " " + px(y));
+    const Z = { el, s: 1, to(s, ms){ Z.s = s; ms = K.reduce() ? 0 : (ms == null ? 600 : ms);
+      el.style.transition = ms ? "scale " + ms + "ms cubic-bezier(.3,.7,.3,1)" : "none"; el.style.scale = String(s);
+      return new Promise(r => setTimeout(r, ms + 40)); },
+      move(dx, dy, s, ms){ Z.s = s; ms = K.reduce() ? 0 : (ms == null ? 600 : ms); const e = " " + ms + "ms cubic-bezier(.3,.7,.3,1)";
+        el.style.transition = ms ? "scale" + e + ", translate" + e : "none"; el.style.translate = px(dx) + " " + px(dy); el.style.scale = String(s);
+        return new Promise(r => setTimeout(r, ms + 40)); } };
+    return Z;
+  }
+  /* the sum row alone (soloSum) moves so its top-left is (x, y), s times its size - its table and blocks together, in one layer
+     (P2 / P3's 2nd help, the sketch - user 2026-12-03; as File8) */
+  async function moveSolo(C, V, x, y, s){
+    const S = V.rows[2], T = V.solo, ox = T._x, oy = T._y;
+    const g = add(V.sc, "div", "pv-grow", "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;transform-origin:" + px(ox) + " " + px(oy));
+    g.appendChild(T); S.all().forEach(b => g.appendChild(b));
+    const to = "translate(" + px(x - ox) + "," + px(y - oy) + ") scale(" + s.toFixed(3) + ")";
+    if(K.reduce()) g.style.transform = to;
+    else await g.animate([{ transform: "none" }, { transform: to }], { duration: 600, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" }).finished.catch(()=>{});
+    C.guard();
+  }
+  return { vtable, vcards, sayEl, moveKind, autoMove, soloSum, makeButton, childMake, regroup, placeCarry, growSolo, moveSolo, zoomLayer };
 })());
 /* the stacked table's sizes: inside the tutorial card / under the header band (the three rows, a rod tall each, in the
    room each screen has); cards: the written sum's column (x, card height) */
@@ -2435,14 +2467,16 @@ function pvWalk(parent, cls, src, S, H, x, foot, dx, ms, dress){
   return new Promise(r =>{ a.onfinish = a.oncancel = ()=>{ P.remove(); r(); }; });
 }
 /* [pv regroup add] File10 page 2's one table (tutorial card): its centre, top, sizes; gap: the button / the 13 card below it */
-const PV_TEN_LAY = { cx: 666, y: 176, G: 27, rowH: 210, head: 58, gap: 26, cardH: 80 };   // (the table in the card's middle - no heading, user 2026-11-06; taller, the ones bigger - user 2026-11-30)
+const PV_TEN_LAY = { cx: 666, y: 138, G: 31, rowH: 290, head: 62, gap: 26, cardH: 88 };   // (the taller card - lead review 2026-12-03: bigger; the scene's y is stage y + 68 on this card)   // (the table in the card's middle - no heading, user 2026-11-06; taller, the ones bigger - user 2026-11-30)
 const PV_ADD_LAY = {
   /* (user 2026-11-30: "wherever possible increase the size of blocks and table … too many whitespace") T3: a
      taller carry row (96, was 80 - its ten bigger) in the card's room, rows 140 (122), the written sum further right; G1-G4 / the P-helps:
      G 22 (18), rows 140 (122) - P1's 130 (112), the table a little
      left and the written sum a little right so the "+" clears it, the keypads clear of the sum (G4 x 1030, P2/P3 by the table 985) */
-  tut:  { cx: 560, y: 100, G: 22, rowH: 126, head: 44, carry: true, carryHead: 96, cardX: 1000, cardH: 76 },   // (inside the card's top edge; ends at 574 with the carry row - clear of the → button at 599, user 2026-11-30)   // (File10: the carry row on top; the "दहाई बनाइए" button under the table)   // (T2 has no heading - user 2026-10-29: the table grows into its room; bottom 586, clear of the → button)
-  main: { cx: 460, y: 150, G: 22, rowH: 140, head: 44, carry: true, carryHead: 96, cardX: 905, cardH: 78 }   // (the keypad ~45px from the sum on G4 - user 2026-11-30)
+  tut:  { cx: 585, y: 104, G: 24, rowH: 156, head: 46, carry: true, carryHead: 100, cardX: 1065, cardH: 80 },   // (the taller card - lead review 2026-12-03: rows 156 (were 126); scene y = stage y + 68)   // (inside the card's top edge; ends at 574 with the carry row - clear of the → button at 599, user 2026-11-30)   // (File10: the carry row on top; the "दहाई बनाइए" button under the table)   // (T2 has no heading - user 2026-10-29: the table grows into its room; bottom 586, clear of the → button)
+  main: { cx: 460, y: 140, G: 22, rowH: 152, head: 44, carry: true, carryHead: 96, cardX: 905, cardH: 78 },   // (G1 - the + buttons under it - and the P-helps: rows 152 - were 140 - rods 125 tall, user 2026-12-03)
+  big:  { cx: 572, y: 140, G: 22, rowH: 164, head: 44, carry: true, carryHead: 96, cardX: 1017, cardH: 78 },   // (G1-G3: the table + written sum centred - user 2026-12-03)
+  bigPad: { cx: 382, y: 140, G: 22, rowH: 164, head: 44, carry: true, carryHead: 96, cardX: 827, cardH: 78 }    // (G2-G4: rows 164, rods 134 tall - user 2026-12-03, as File8's "big")   // (the keypad ~45px from the sum on G4 - user 2026-11-30)
 };
 /* the rows' middles of a stacked table (where the written sum's cards stand) */
 const pvAddYs = V => V.rows.map(R => R.mid());
@@ -2546,6 +2580,8 @@ function pvReveal(C, M){
   const h = ((C.slide.data.cues || {}).reveal || {}).h, on = ()=>{ if(C.alive() && M.right && M.right.isConnected) placeNudge(M.right); };
   return h != null ? C.cue("reveal", [[h, on]]) : C.say("reveal").then(on);
 }
+/* the end screen's arrow: tappable (and glowing) once the celebration line has ended (user 2026-12-02) */
+function pvEndReady(){ const eb = $("endBtn"); if(!eb || !eb.classList.contains("show") || eb.dataset.done === "1") return; eb.disabled = false; eb.classList.add("hint-glow"); }
 function pvCelebrate(){ sfxCorrect(); try{ confettiCannon(); }catch(e){} setSwMood("happy"); }
 /* the story screen of T1 (deck page 2): the two people's portraits over their blocks - Meera's 25, Aman's own 13 in grey -
    and the cards under them, 25 − 13 = ?. gR: the blocks of the answer (a group under the "?", not made yet) */
@@ -3087,12 +3123,13 @@ const PVModules = {
       const d = slide.data, K = PVK, sc = K.scene(host), C = K.ctx(slide, sc), CU = d.cues || {};
       state.ownsAudio = true; setNavActive(false); setSwMood("teach"); pvReplay(C);
       const sum = d.mode === "sum", s = d.a + d.b, [P0, P1] = d.people;
-      const Y = sum ? [190, 345, 500] : [298, 464, 600], AV = sum ? 130 : 124, BH = sum ? 138 : 146, PX = 350, GX = 570, CX = 900;   // (T3's kids and blocks bigger - user 2026-10-29)
+      /* (the taller card: bigger kids and blocks - lead review 2026-12-03) the scene's y is the card's (stage y + 68 on this card) */
+      const Y = sum ? [188, 403, 618] : [198, 418, 613], AV = sum ? 150 : 150, BH = sum ? 172 : 180, PX = 377, GX = 597, CX = 927;   /* (centred in the card - user 2026-12-03) */   // (T3's kids and blocks bigger - user 2026-10-29)
       const person = (p, y)=>{ const e = K.person(sc, p.who, "", PX, y - AV / 2, AV); e.classList.add("pv-tag"); return e; };   // (no names on T1 / T3 - user 2026-10-29)
       const pA = person(P0, Y[0]), pB = person(P1, Y[1]);
       const gA = K.group(sc, d.a, GX, Y[0] + BH / 2, BH, 4).make(), gB = K.group(sc, d.b, GX, Y[1] + BH / 2, BH, 4).make();
       /* the written sum close together (user 2026-10-29 "reduce the space between 23 and 14"), centred on the rows */
-      const CH = 84, cy = sum ? (Y[0] + Y[2]) / 2 : (Y[0] + Y[1]) / 2 + 50, W = K.vcards(sc, d.a, d.b, CX, [cy - CH - 16, cy, cy + CH + 26], CH);
+      const CH = 96, W = K.vcards(sc, d.a, d.b, CX, Y, CH);                    // (each number on its row of blocks; the answer on the third - lead review 2026-12-03)
       /* a name said: that child's portrait lights (and comes in, the first time) */
       const hl = who =>{ const e = who === P1.who ? pB : pA; if(e.classList.contains("pv-hide")){ K.show(e); sfxPop(); }
         e.classList.remove("pv-person-hl"); void e.offsetWidth; e.classList.add("pv-person-hl"); };
@@ -3222,11 +3259,17 @@ const PVModules = {
        it), the keypad on a tap; the answer flies into the "?". Help: 1 h1, 2 h2 (the blocks beat as named), 3 the right card lit /
        the right keys in turn. data: { a, b, build, answer, options, prompt2, cues }. */
     mount(host, slide){
-      const d = slide.data, K = PVK, sc = K.scene(host), C = K.ctx(slide, sc), CU = d.cues || {}, L = PV_ADD_LAY.main, s = d.a + d.b;
+      const d = slide.data, K = PVK, sc = K.scene(host), C = K.ctx(slide, sc), CU = d.cues || {}, L = PV_ADD_LAY.big, s = d.a + d.b;   // (G1-G4: the taller rows - user 2026-12-03; G4 its own, centred with its keypad)
       state.ownsAudio = true; state.locked = false; setNavActive(false); $("navBtn").style.display = "none"; setSwMood("point"); pvReplay(C);
       const A = pvSplit(d.a), B = pvSplit(d.b);
-      const V = K.vtable(sc, Object.assign({}, L, { maxOnes: d.a % 10 + d.b % 10 })), [R0, R1, S] = V.rows; V.show(3);
-      const W = K.vcards(sc, d.a, d.b, L.cardX, pvAddYs(V), L.cardH);
+      /* (user 2026-12-03: "when adding the blocks the table should get little smaller to adjust the plus buttons and after adding
+         all the blocks, the table size gets increase … blocks become tapable") G1: the table - G2-G4's size - and its written sum
+         in a layer shown at sB while the + buttons stand under it: room for them and for the hand under the "+"; then full size */
+      const Z = d.build || d.answer === "numpad" ? K.zoomLayer(sc, L.cx, L.y) : null, zs = Z ? Z.el : sc;   // (G4 too - user 2026-12-03)
+      const V = K.vtable(zs, Object.assign({}, L, { maxOnes: d.a % 10 + d.b % 10 })), [R0, R1, S] = V.rows; V.show(3);
+      const W = K.vcards(zs, d.a, d.b, L.cardX, pvAddYs(V), L.cardH);
+      const barH = Math.round(Math.round(V.G * .45) * K.ROD.ar + 24), sB = Math.min(1, (748 - 86 - (barH + 56) / 2 - 10 - V.y) / V.H);
+      if(Z && d.build) Z.to(sB, 0);                                         // (G1 only - G4's layer starts full size)
       const h2 = ()=>{ const c = CU.h2 || { t: .45, o: .7 }; return C.cue("h2", [[c.t, ()=> K.beatCol(S, "t")], [c.o, ()=> K.beatCol(S, "o")]]); };
       W.plus.classList.add("pv-hide");          // the "+" comes in when the VO says to add them (user 2026-10-29)
       const plusIn = ()=>{ K.show(W.plus); sfxPop(); };
@@ -3238,7 +3281,7 @@ const PVModules = {
             /* "[Auto tap on the row]" - the row lights by itself, no hand on the table (user 2026-10-29); then the child
                builds it - the tens + pulsing first */
             await C.wait(250); V.lightRow(R.r); PVSFX.tap();
-            const src = K.sources(sc, { x: V.x, W: V.W, G: V.G }, V.y + V.H + 10);   // (shown only for the build - user 2026-11-20, lead review as File6)
+            const src = K.sources(sc, { x: V.x, W: V.W, G: V.G }, V.y + V.H * sB + 10);   // (shown only for the build - user 2026-11-20, lead review as File6; under the smaller table - 2026-12-03)
             const card = R.r ? W.b : W.a, c = CU[role] || { t: .2, o: .4 };
             const off = ()=> K.lightDigit(card, "o", false);                  // (SME 2026-10-30: off as "…4 इकाई हैं।" ends, not with the clip)
             await C.cue(role, [[c.t, ()=>{ K.lightDigit(card, "t", true, 1100); K.beatHead(V, "t"); }], [c.o, ()=>{ K.lightDigit(card, "t", false); K.lightDigit(card, "o", true, 1100); K.beatHead(V, "o"); }]]
@@ -3251,6 +3294,7 @@ const PVModules = {
             src.fade(); V.lightRow(R.r, false); await C.wait(300);
           }
           GameBus.emit("pv_build_done", { slide_id: slide.id });
+          PVSFX.move(); await Z.to(1, 650); C.guard();                          // (both built: the table grows to its full size - user 2026-12-03)
           await C.cue("go", [[(CU.go || { p: .45 }).p, plusIn]]);
           await C.say("o_add"); await K.moveKind(C, V, "o");
           await pvAddSumLine(C, V, W, "o", "o_sum");
@@ -3286,8 +3330,8 @@ const PVModules = {
         $("promptText").textContent = d.prompt2; K.pop($("promptText"));   // (only the text pops, not the band - user 2026-11-30)
         if(d.answer === "mcq"){
           const asking = C.say("ask");
-          await K.soloSum(C, V, W, 560, 300, true);                     // (lower: the carry badge clears the band - user 2026-11-06)
-          await K.growSolo(C, V, 1.2, 768);                                   // (bigger, into the room at its left - it felt small beside File8's; the written sum and the cards stay - user 2026-12-01)
+          await K.soloSum(C, V, W, 626, 300, true);                     // (centred with the written sum - user 2026-12-03)                     // (lower: the carry badge clears the band - user 2026-11-06)
+          await K.growSolo(C, V, 1.2, 859);                                   // (bigger, into the room at its left - it felt small beside File8's; the written sum and the cards stay - user 2026-12-01)
           await K.mcq(C, { options: d.options, answer: s, y: 300 + L.head + L.rowH + 46, reask: "reask",
             onReady: M =>{ M.open(); asking.then(()=> M.ready(), ()=>{}); },
             onRight: o => K.flyToQ(C, o, W),
@@ -3305,11 +3349,12 @@ const PVModules = {
          है।", then "कुल 9 दहाई हैं, …"; idle meanwhile "सही संख्या यह है।". */
       async function typeAll(){
         GameBus.emit("pv_merge_done", { slide_id: slide.id });
-        await K.numpad(C, { answer: s, x: W.cx, y: 0, reask: "reask", target: W.q, padAt: { x: 1030, y: 238 }, split: true,   // (File6's keypad, opening by itself - lead review 2026-11-27)
+        PVSFX.move(); await Z.move(-167, 8, .9, 600); C.guard();          // (the keypad's room: the table + sum slide left, 0.9x - centred together; user 2026-12-03)
+        await K.numpad(C, { answer: s, x: W.cx, y: 0, reask: "reask", target: W.q, padAt: { x: 892, y: 238 }, split: true,   // (File6's keypad, opening by itself - lead review 2026-11-27)
           onReady: P => P.ready(),
           onRight: ()=> W.fill(s),
           sayCorrect: ()=> pvAddSay(C, W, "correct"),
-          ladder: async (n, P)=>{ if(n === 1){ await C.say("h1"); P.reask = "h1"; } else if(n === 2){ await h2(); P.reask = h2; } else await pvKeysHelp(C, P); } });   // (idle: the last help's line - 2026-12-01)
+          ladder: async (n, P)=>{ if(n === 1){ const g1 = ()=> C.cue("h1", [[.08, ()=> K.beatCol(S, "t")], [.3, ()=> K.beatCol(S, "o")]]); await g1(); P.reask = g1; } else if(n === 2){ await h2(); P.reask = h2; } else await pvKeysHelp(C, P); } });   // (idle: the last help's line - 2026-12-01; the 1st: the blocks counted with the line - 2026-12-03)
       }
     }
   },
@@ -3332,6 +3377,13 @@ const PVModules = {
       const padTo = (P, x, ms)=> P.place(x, W.ys[2] - P.rowY("2"), ms);   // (P.place: kept below the band, on the screen)
       const W = K.vcards(sc, d.a, d.b, BIG.cx, BIG.ys, BIG.h);
       let V = null;
+      /* the keypad's 1st help (user 2026-12-03, as File8's vertical addition): the line with the digits lit as named - the ones of both
+         numbers, then the tens - and it again on inactivity */
+      const h1t = async ()=>{ const c = CU.h1t || {}, L = (e, k, on)=> K.lightDigit(e, k, on, on ? 1100 : 0), offO = ()=>{ L(W.a, "o", false); L(W.b, "o", false); };
+        const at = c.ao != null ? [[c.ao, ()=> L(W.a, "o", true)], [c.bo, ()=> L(W.b, "o", true)], [c.at, ()=>{ offO(); L(W.a, "t", true); }], [c.bt, ()=> L(W.b, "t", true)]]
+                                : [[c.o != null ? c.o : .3, ()=>{ K.lightDigit(W.a, "o", true, 1600); K.lightDigit(W.b, "o", true, 1600); }],
+                                   [c.t != null ? c.t : .7, ()=>{ offO(); K.lightDigit(W.a, "t", true, 1600); K.lightDigit(W.b, "t", true, 1600); }]];
+        await C.cue("h1t", at); offO(); L(W.a, "t", false); L(W.b, "t", false); };
       /* [pv regroup add] File10 deck pages 11-13. The help in blocks, in two steps:
          build (P1's WA1, "Show the tables with the numbers built using blocks one by one"): the stacked table at the left, the
          written sum glides beside its rows, a's and b's blocks come in one by one;
@@ -3341,10 +3393,10 @@ const PVModules = {
          columns (File8's badges). Resolves with the y under those digits (P1: the cards go there) */
       async function build(before){
         if(V) return;
-        const cx = pick ? L.cx : 410;
+        const cx = pick ? L.cx + 100 : 410;                                  // (P1: centred - user 2026-12-03)
         V = K.vtable(sc, Object.assign({}, L, { cx, maxOnes: d.a % 10 + d.b % 10 }, pick ? { rowH: 130, G: 18 } : {})); V.el.classList.add("pv-hide"); V.el.style.height = PVK.px(V.head + 2 * V.rowH);
         V.cx0 = cx; if(before) before(pvAddYs(V));                            // (P1: the cards go down first - they crossed the sum for a moment, user 2026-11-30)
-        await W.place(pick ? L.cardX + 50 : 850, pvAddYs(V), L.cardH, 520); C.guard();   // (P1: a little right of the table - File8; P2/P3 clear of the wider table)
+        await W.place(pick ? L.cardX + 50 + 100 : 850, pvAddYs(V), L.cardH, 520); C.guard();   // (+120: centred - user 2026-12-03)   // (P1: a little right of the table - File8; P2/P3 clear of the wider table)
         K.showTable({ el: V.el }); V.show(2); await C.wait(250);
         await V.rows[0].fill(d.a, 80); K.popTable(V.rows[0]); await V.rows[1].fill(d.b, 80); K.popTable(V.rows[1]); C.guard();
         await C.wait(300);
@@ -3360,7 +3412,17 @@ const PVModules = {
            the columns any more */
         const S = V.rows[2];
         V.below = S.y + V.rowH + 28;
-        if(pick) V.below = (await K.growSolo(C, V, 1.35, 450)) + 28;           // (P1: bigger, into the empty room - the written sum stays; SME 2026-12-01)
+        if(pick) V.below = (await K.growSolo(C, V, 1.35, 550)) + 28;           // (P1: bigger, into the empty room - the written sum stays; SME 2026-12-01)
+        else {   /* P2 / P3 (user 2026-12-03, the sketch): the written sum at the top middle (its carry badge clear of the band), its answer
+                    boxes under the line; the table at their left, its top level with the boxes; the keypad at their right, the same top */
+          /* (user 2026-12-03, the screenshot) the table ~613 wide; its right edge 24 before the line (which starts 117 left of the
+             answer's middle SX), the keypad 39 after it - the whole centred; the table's and the keypad's tops on the line */
+          const ys = [215, 301, 405], h = 66, lineY = ys[2] - h / 2 - 20, s = 613 / V.W, Wt = V.W * s;
+          const L0 = Math.round((1333 - (Wt + 141 + 95 + 316)) / 2), SX = Math.round(L0 + Wt + 141);
+          await W.place(SX, ys, h, 520); C.guard();
+          await K.moveSolo(C, V, L0, lineY, s);
+          V.qTop = lineY; V.padX = SX + 95;
+        }
         const c = CU.h2;
         V.sayH2 = ()=> C.cue("h2", c ? [[c.t, ()=> K.beatCol(S, "t")], [c.o, ()=> K.beatCol(S, "o")]] : [[.3, ()=> K.popTable(S)]]);
         await V.sayH2();
@@ -3389,12 +3451,13 @@ const PVModules = {
               clearTimeout(e._litT); e._litT = setTimeout(()=> e.classList.remove("pv-lit"), 1100); };
             const at = [cp.a != null ? [cp.a, ()=> lit(W.a)] : null, cp.b != null ? [cp.b, ()=> lit(W.b)] : null].filter(Boolean);
             (at.length ? C.cue("prompt", at) : C.say("prompt")).then(()=>{ P.hide(false); P.ready(); }, ()=>{}); },
-          onOpen: P =>{ if(V) return; W.place(520, BIG.ys, BIG.h, 450); padTo(P, PAD.x); },   // (the sum to the left, the keypad beside it)
+          onOpen: P =>{ if(V) return; W.place(475, BIG.ys, BIG.h, 450); padTo(P, PAD.x - 45); },   // (centred together - user 2026-12-03)   // (the sum to the left, the keypad beside it)
           onRight: ()=> W.fill(s),
           sayCorrect: ()=> pvAddSay(C, W, "correct"),
           /* WA1: the wiggle only (deck); WA2: the keypad to the right first (File8: it never covers the sum), the blocks built and
              merged + "ध्यान से देखिए, नई दहाई को मिलाकर कुल 8 दहाइयाँ और 1 इकाई हैं।"; WA3: the right keys in turn, 8 then 1 */
-          ladder: async (n, P)=>{ if(n === 2){ await padTo(P, PAD_BY_TABLE_X, 450); await merge(()=>{}); await padTo(P, PAD_BY_TABLE_X, 520); P.reask = V.sayH2; }
+          ladder: async (n, P)=>{ if(n === 1 && C.has("h1t")){ await h1t(); P.reask = h1t; }   // (the 1st wrong: the line + the digits lit - user 2026-12-03)
+            else if(n === 2){ await padTo(P, PAD_BY_TABLE_X, 450); await merge(()=>{}); await P.place(V.padX, V.qTop, 520); P.reask = V.sayH2; }   // (the keypad's top level with the answer boxes - the sketch, 2026-12-03)
             else if(n >= 3) await pvKeysHelp(C, P); } });
       });
     }
@@ -3447,14 +3510,14 @@ const PVModules = {
       const col = (kind, x0, y0, w, h, G)=>{
         /* (user 2026-11-20: "the changes you did for ones block ... make the same change ... in the game part") the ones are CG
            wide - 1.3 x the rod's width - and og apart (were G wide, gp apart) */
-        const rH = G * K.ROD.ar, CG = Math.round(G * 1.3), og = Math.max(9, Math.round(CG * .42)), cH = CG * K.CUBE.ar, rg = Math.max(5, G * .3), Q = { kind, list: [], G };
+        const rH = G * K.ROD.ar, CG = Math.round(G * 1.1), og = Math.max(9, Math.round(CG * .42)), cH = CG * K.CUBE.ar, rg = Math.max(5, G * .3), Q = { kind, list: [], G };
         Q.size = kind === "t" ? rH : CG;
         Q.at = (i, n)=>{ if(kind === "t") return { x: x0 + (w - (n * G + (n - 1) * rg)) / 2 + i * (G + rg), y: y0 + (h - rH) / 2 };
           const cols = Math.min(n, 5), rows = Math.ceil(n / 5), bw = cols * CG + (cols - 1) * og, bh = rows * cH + (rows - 1) * og;
           return { x: x0 + (w - bw) / 2 + (i % 5) * (CG + og), y: y0 + (h - bh) / 2 + Math.floor(i / 5) * (cH + og) }; };
         Q.lay = ms => Q.list.forEach((b, i)=> glide(b, Q.at(i, Q.list.length), ms == null ? 240 : ms, false));
-        Q.add = ()=>{ const n = Q.list.length + 1, p = Q.at(n - 1, n), b = put(K.block(sc, kind, p.x, p.y, Q.size));
-          b.classList.add("gm-blk"); Q.list.push(b); K.pop(b); PVSFX.appear(); Q.lay(240); return b; };
+        Q.add = quiet =>{ const n = Q.list.length + 1, p = Q.at(n - 1, n), b = put(K.block(sc, kind, p.x, p.y, Q.size));
+          b.classList.add("gm-blk"); Q.list.push(b); K.pop(b); if(quiet !== true) PVSFX.appear(); Q.lay(240); return b; };
         Q.remove = ()=>{ const b = Q.list.pop(); if(!b) return; PVSFX.unpop(); drop(b); Q.lay(240); };
         Q.fill = async n =>{ for(let i = 0; i < n; i++){ Q.add(); await wait(70); } };
         Q.empty = ()=>{ Q.list.splice(0).forEach(drop); };
@@ -3482,7 +3545,7 @@ const PVModules = {
         const tap = dir =>{ if(e.classList.contains("off") || !C.alive()) return;
           if(Z.only != null && dir !== Z.only) return;
           if(dir > 0 ? Q.list.length >= 9 : !Q.list.length) return;
-          stopNudge(); PVSFX.tap(); dir > 0 ? Q.add() : Q.remove(); Z.sync(); Z.onTap && Z.onTap(); };
+          stopNudge(); if(dir > 0){ PVSFX.plus(); Q.add(true); } else { PVSFX.tap(); Q.remove(); } Z.sync(); Z.onTap && Z.onTap(); };   // (+: Ananya's sound - 2026-12-03)
         pl.onclick = ()=> tap(1); mi.onclick = ()=> tap(-1);
         Z.reset = ()=>{ Q.empty(); Z.unguide(); Z.sync(); e.classList.remove("done"); };
         return Z; };
@@ -3611,7 +3674,7 @@ const PVModules = {
         const s = a + b, A = pvSplit(a), Bn = pvSplit(b), S = pvSplit(s);
         const ka = kid(KA, 110, 600, 270), kb = kid(KB, 240, 610, 270);
         /* user 2026-11-02: no "एक्टिविटी" box and no portraits in the rows (the kids stand beside the board) - the numbers bigger */
-        const LX = 360, LW = 180, B = board(LX, 40, 820, 640, LW), rowH = (B.ih - 8) / 3, G = 19;
+        const LX = 360, LW = 180, B = board(LX, 40, 820, 640, LW), rowH = (B.ih - 8) / 3, G = 23;   // (as File8 - user 2026-12-03)
         const lab = (k, n, r, plus)=>{ const e = put(add(sc, "div", "gm-lab gm-lab-sum")); setXY(e, LX + 22, B.y0 + r * rowH); e.style.width = px(LW); e.style.height = px(rowH);   // (all centred: the boxes one column)
           e.innerHTML = (plus ? '<i class="gm-plus">+</i>' : '') + (k ? '<span class="gm-sum gm-nums">' + String(n).split("").map(c => '<b class="gm-d">' + c + '</b>').join("") + '</span>'
             : '<span class="gm-sum"><b class="gm-d gm-dt">?</b><b class="gm-d gm-do">?</b></span>'); return e; };   // (every number in boxes, a digit each - SME 2026-11-05)
@@ -3639,12 +3702,12 @@ const PVModules = {
             if(early >= 2 && left("o")[0]) placeNudge(left("o")[0]);
             if(early >= 3) left("t").forEach(x => x.classList.add("gm-off"));
             C.say("ones").finally(()=>{ saying = false; arm(); }); return; }
-          stopNudge(); PVSFX.tap(); arm();
+          stopNudge(); PVSFX.block(); arm();
           e._moved = true; e.classList.remove("gm-tap", "pulse");
           const gh = put(K.block(sc, e._kind, e._x, e._y, e._kind === "t" ? e._h : e._w)); gh.classList.add("gm-ghost");   // its grey copy stays
           e._from = cols[0][e._kind].list.includes(e) ? 0 : 1;               // (its row: the completion line lights a's / b's blocks in the sum)
           const Q = cols[2][e._kind], p = Q.at(Q.list.length, S[e._kind]); Q.list.push(e);
-          glide(e, p, 560, true).then(()=>{ K.knock(); if(Q.list.length === S[e._kind] && step){ const f = step; step = null; f(); } }); }; });
+          glide(e, p, 560, true).then(()=>{ if(Q.list.length === S[e._kind] && step){ const f = step; step = null; f(); } }); }; });
         const column = k => new Promise(r =>{ kind = k; step = r; left(k).forEach(e => e.classList.remove("gm-off")); mark(); left(k).forEach(e => e.classList.add("pulse")); arm(); });
         B.oh.classList.add("on"); K.beat([...cols[0].o.list, ...cols[1].o.list], 50);
         if(!typeIt) await C.say("ones");
@@ -3701,7 +3764,7 @@ const PVModules = {
         /* kinds (SME 2026-11-05 "display only the hint relevant to the student's current progress"): only the column(s)
            typed wrong get their blocks and are added - the other column stays empty */
         const blocks = async kinds =>{ if(shown) return; shown = true; kinds = kinds && kinds.length ? kinds : ["o", "t"];
-          const B = board(50, 112, 520, 545), rowH = (B.ih - 8) / 3, G = 16, S = pvSplit(s);
+          const B = board(50, 112, 520, 545), rowH = (B.ih - 8) / 3, G = 20, S = pvSplit(s);   // (as File8 - user 2026-12-03)
           const ys = [0, 1, 2].map(r => B.y0 + r * rowH + rowH / 2);
           const line = put(add(sc, "i", "gm-line")); setXY(line, 50 + 22, B.y0 + 2 * rowH - 2); line.style.width = px(520 - 44); K.pop(line);
           await Promise.all([W.place(805, ys, 92, 520), placeFaces(805, ys, 92, 520)]); C.guard();   // (805: the faces clear of the board's edge)
@@ -3775,8 +3838,10 @@ const PVModules = {
       GameBus.emit("lesson_completed", { skill_code: CARD.skill_code, total_signals: GameBus.signals.length });
       runValidator();
       setNavActive(false);
-      const eb = $("endBtn"); eb.classList.add("show", "hint-glow");
-      eb.tabIndex = -1;                                                       // (not tappable - it looks as it is, user 2026-12-01; style.css #endBtn)
+      /* (user 2026-12-02: "the next button will be there … disabled, it will enabled when VO finishes") shown greyed from the start;
+         pvEndReady() - when the celebration line ends (the Swiftee wrapper below) - lights it; 15s at the latest if the line never plays */
+      const eb = $("endBtn"); eb.classList.add("show"); eb.disabled = true;
+      setTimeout(()=>{ if(CARD.slides[state.idx] === slide) pvEndReady(); }, 15000);
       state.endBtnPending = false;
       if(new URLSearchParams(location.search).has("dev") && !$("dlResults")){
         const dl = document.createElement("button"); dl.id = "dlResults"; dl.textContent = "⬇ results JSON";
@@ -4808,6 +4873,7 @@ const ASSET_SIZES = {
   "assets/pv_cube4.webp": 9352,
   "assets/pv_rod11.webp": 33128,
   "assets/sfx/bgm.ogg": 1443997,
+  "assets/sfx/sfx_block.ogg": 2961,
   "assets/sfx/sfx_confetti.ogg": 11582,
   "assets/sfx/sfx_correct.ogg": 10099,
   "assets/sfx/sfx_gate_whoosh.ogg": 22384,
@@ -4868,10 +4934,12 @@ const ASSET_SIZES = {
   "assets/voiceover/vo_p1r_correct_late.ogg": 13791,
   "assets/voiceover/vo_p2r_correct.ogg": 19688,
   "assets/voiceover/vo_p2r_correct_late.ogg": 14498,
+  "assets/voiceover/vo_p2r_h1.ogg": 33914,
   "assets/voiceover/vo_p2r_h2.ogg": 24769,
   "assets/voiceover/vo_p2r_prompt.ogg": 19356,
   "assets/voiceover/vo_p3r_correct.ogg": 17871,
   "assets/voiceover/vo_p3r_correct_late.ogg": 14816,
+  "assets/voiceover/vo_p3r_h1.ogg": 37914,
   "assets/voiceover/vo_p3r_h2.ogg": 24543,
   "assets/voiceover/vo_p3r_prompt.ogg": 18643,
   "assets/voiceover/vo_pt_guided.ogg": 19934,
@@ -6517,7 +6585,7 @@ PVLanding.intro();   // [landing pv] the picture comes in with the greeting
       if(k < frames.length){ showF(frames[k]); requestAnimationFrame(jump); return; }
       /* the jump is over: the line starts, and the kit takes over the moment it is sounding */
       const src = (typeof audioFor === "function") ? audioFor(slide, "prompt") : null;
-      if(src) play(src, ()=>{});
+      if(src) play(src, ()=>{ if(CARD.slides[state.idx] === slide) pvEndReady(); }); else pvEndReady();   // (the arrow lit as the line ends - user 2026-12-02)
       const h = SwiftieCelebration.play({ host: box, meta: M, base: EA.base, bits: bits2, step_ms: step, audio: clock2 });
       h.el.style.animation = "none"; h.el.style.position = "absolute"; h.el.style.inset = "0";
       h.el.style.visibility = "hidden";

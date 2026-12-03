@@ -140,10 +140,12 @@
    "vo_p1r_correct_late": "assets/voiceover/vo_p1r_correct_late.ogg",
    "vo_p2r_correct": "assets/voiceover/vo_p2r_correct.ogg",
    "vo_p2r_correct_late": "assets/voiceover/vo_p2r_correct_late.ogg",
+   "vo_p2r_h1": "assets/voiceover/vo_p2r_h1.ogg",
    "vo_p2r_h2": "assets/voiceover/vo_p2r_h2.ogg",
    "vo_p2r_prompt": "assets/voiceover/vo_p2r_prompt.ogg",
    "vo_p3r_correct": "assets/voiceover/vo_p3r_correct.ogg",
    "vo_p3r_correct_late": "assets/voiceover/vo_p3r_correct_late.ogg",
+   "vo_p3r_h1": "assets/voiceover/vo_p3r_h1.ogg",
    "vo_p3r_h2": "assets/voiceover/vo_p3r_h2.ogg",
    "vo_p3r_prompt": "assets/voiceover/vo_p3r_prompt.ogg",
    "vo_pt_guided": "assets/voiceover/vo_pt_guided.ogg",
@@ -228,10 +230,12 @@
    "vo_p1r_correct_late": "67 और 29 का जोड़ 96 है।",
    "vo_p2r_correct": "शाबाश! 47 और 34 का जोड़ 81 है।",
    "vo_p2r_correct_late": "47 और 34 का जोड़ 81 है।",
+   "vo_p2r_h1": "ध्यान से देखिए— 7 इकाई और 4 इकाई; 4 दहाई और 3 दहाई। अब सही जोड़ टाइप करिए।",
    "vo_p2r_h2": "ध्यान से देखिए, नई दहाई को मिलाकर कुल 8 दहाइयाँ और 1 इकाई हैं।",
    "vo_p2r_prompt": "47 और 34 को जोड़िए और सही जोड़ टाइप करिए।",
    "vo_p3r_correct": "शाबाश! 27 और 66 का जोड़ 93 है।",
    "vo_p3r_correct_late": "27 और 66 का जोड़ 93 है।",
+   "vo_p3r_h1": "ध्यान से देखिए— 7 इकाई और 6 इकाई; 2 दहाई और 6 दहाई। अब सही जोड़ टाइप करिए।",
    "vo_p3r_h2": "ध्यान से देखिए, नई दहाई को मिलाकर कुल 9 दहाइयाँ और 3 इकाइयाँ हैं।",
    "vo_p3r_prompt": "27 और 66 को जोड़िए और सही जोड़ टाइप करिए।",
    "vo_pt_guided": "बहुत बढ़िया! अब हम साथ मिलकर शुरू करते हैं। चलिए, साथ में करें!",
@@ -831,6 +835,7 @@
     "merge": "vo_merge_ten",
     "is_o": "vo_is_o1",
     "is_t": "vo_is_t8",
+    "h1t": "vo_p2r_h1",
     "h2": "vo_p2r_h2",
     "correct_late": "vo_p2r_correct_late"
    },
@@ -842,6 +847,12 @@
      "prompt": {
       "a": 0.057,
       "b": 0.241
+     },
+     "h1t": {
+      "ao": 0.192,
+      "bo": 0.315,
+      "at": 0.488,
+      "bt": 0.612
      },
      "h2": {
       "t": 0.56,
@@ -873,6 +884,7 @@
     "merge": "vo_merge_ten",
     "is_o": "vo_is_o3",
     "is_t": "vo_is_t9",
+    "h1t": "vo_p3r_h1",
     "h2": "vo_p3r_h2",
     "correct_late": "vo_p3r_correct_late"
    },
@@ -884,6 +896,12 @@
      "prompt": {
       "a": 0.058,
       "b": 0.242
+     },
+     "h1t": {
+      "ao": 0.177,
+      "bo": 0.318,
+      "at": 0.509,
+      "bt": 0.63
      },
      "h2": {
       "t": 0.538,

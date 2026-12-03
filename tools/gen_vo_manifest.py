@@ -41,6 +41,8 @@ for k in ("vo_idle_build_t", "vo_idle_build_o"):
     rows.append(("ANY", "-", "12 s build reminder", k))
 # new lines waiting for a recording: on their pages only once recorded (lessons.py), so listed here from the script
 PENDING = {"vo_merge_ten": ("P1-P3", "practice", "2nd help - as ten ones become the new ten (NEW, 2026-11-30)"),
+           "vo_p2r_h1": ("P2", "practice", "1st wrong answer - the digits lit as named (NEW, 2026-12-03; meanwhile «ध्यान से देखिए, क्या इकाइयों से नई दहाई बन रही है?»)"),
+           "vo_p3r_h1": ("P3", "practice", "1st wrong answer - the digits lit as named (NEW, 2026-12-03; meanwhile «ध्यान से देखिए, क्या इकाइयों से नई दहाई बन रही है?»)"),
            "vo_is_96": ("P1", "practice", "3rd wrong card - the right card lit, the hand on «यह है» (NEW, 2026-12-01; meanwhile «सही संख्या यह है।»)")}
 listed = {r[3] for r in rows}
 for cid in sorted(TEXT):

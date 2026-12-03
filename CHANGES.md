@@ -237,3 +237,56 @@ Verified in the browser (muted): T1 mid-count; the highlights logged against the
 | "the table on the hint screen of g2/g3 still feels small (in file8 its okay)" | ✅ | G2 / G3: once the sum row stands alone it grows 1.2x into the room at its left (`growSolo`, as P1) - its rods 138px tall (File8's 123), the written sum and the cards where they were |
 | "the end celebration screen the next button should not be tapable (do not make it disable)" | ✅ | `#endBtn{pointer-events:none}` and no keyboard focus - it looks exactly as before; a tap does nothing (so the `proceed_next` signal is no longer sent from it) - the same in both files |
 Verified in the browser (muted): G2's highlight - only the digit boxes lit; G2's grown table clear of the written sum and the cards; the end arrow - a tap does nothing, it looks the same; 0 console errors. Cache version `?v=20261201c`.
+
+### 2026-12-02 - the end screen's arrow
+| Asked | Status | How it is built |
+|---|---|---|
+| "the next button will be there in the page where its needed and it will be disabled, it will enabled when VO finishes" (both files) | ✅ | Replaces 2026-12-01's no-tap rule: the arrow shows greyed and disabled from the start of the celebration; `pvEndReady()` lights it (yellow, its glow) when the celebration line ends - from the line's own end in the Swiftee wrapper; 15s at the latest if the line never plays. Its tap sends `proceed_next` again |
+Verified in the browser (muted): a tap while greyed does nothing; the arrow lights as the line ends (File8 3.9 s into «बहुत बढ़िया, दोस्त!…», File10 4.1 s), then a tap goes through; 0 console errors. Cache version `?v=20261202a`.
+
+## Lead review - 2026-12-03 (both files)
+| Asked | Status | How it is built |
+|---|---|---|
+| "In title there is some kind of break (gap) between the text (one word)" | ✅ | The cover title's paint had `letter-spacing:1px`, which pulls a Devanagari word's letters apart and breaks its top line («संख्या ओं»): now 0 |
+| "increase the size (height) of main area (blue box) … tens blocks looks too small compare to ones … blocks a little bigger" | ✅ | The tutorial card is taller (stage 18-738, was 76-698; the → button down with its bottom); its pages use the room - T1 (the make-ten table: rows 290, rods 208 x 31 - the ones 1.15x the rod's width, they were 1.45x), T2 / T4 (the kids 150, rods 172-180 tall), T3 (rows 156, the carry row on top; the written sum moved right, clear of the table). Nothing under the → button or the mascot |
+| "the main bg of this file should be white not shade of white" | ✅ | `--bg` #FFFFFF (was #FAF7F1) and the page round the stage white; the cover keeps its own |
+| "Extract the same sfx for plus button from ananya files … and use in the plus button" | ✅ | `assets/sfx/sfx_block.ogg` from github.com/ananya-goswami/MTG2A01_L03_S01 (her + tap's one knock): every + tap plays it - the child's builds, Swiftee's demo taps - in place of the tap + the block's own sound (`PVSFX.plus`; − keeps the tap) |
+| "In t3, the numbers should be aligned with the blocks" | ✅ | The written sum's cards on their rows: 23 on the first kid's blocks, 18/14 on the second's, the answer on the pile (T1's ask page the same) |
+| "In p2 and the screen where we have keypad, increase the size of final table in the wrong attempt" | ✅ | P2 / P3's 2nd help: the sum row alone grows 1.12x (File10's table is wider - 636 against File8's 532 - so it reaches File8's size sooner: 712 x 206), clear of the written sum's "+" and the keypad (as P1) |
+Verified in the browser (muted): the title zoomed - one top line per word; the tutorial pages measured (tables, cards, the → button, the mascot) and screenshotted; a + tap plays sfx_block; P2 / P3's grown table; every page 0 console errors. Cache version `?v=20261203b`.
+
+## 2026-12-03 (2) - the blocks' sizes, P2 / P3's 2nd help, the game
+| Asked | Status | How it is built |
+|---|---|---|
+| "increase the size of tens blocks, from g1 to the last screens, the ones blocks cube looks bigger compare to tens … similar size … make the table and blocks bigger as possible" | ✅ | A cube is now 1.1x a rod's width everywhere (it was up to 1.45x - bigger-looking than the tens), the tutorial card too; the tables as tall as the screen allows: G2-G4 a new 'big' layout - rows 164 (were 140), rods 134 tall (115); G1 and the P-helps rows 152 (rods 125) - G1's + buttons under it end at 741. G1-P3 move on by themselves - no → button to make room for |
+| "for p2/p3 tables after 2nd wrong attempt, I want the format like uploaded image" | ✅ | `moveSolo`: the written sum at the top middle (its carry badge clear of the band), its answer boxes under the line; the table at their left, its top level with the boxes; the keypad at their right, the same top |
+| "in the game part too when we're adding both the numbers … the size of blocks needs to be increase" | ✅ | The adding board: rods 154 tall (were 127), the ones 1.1x their width; the keypad rounds' 2nd-help board rods 134 (107) - no game page in this lesson, kept in step with File8 |
+Verified in the browser (muted): measured and screenshotted G1's build, G2 with the carry row open, G4, P2's 2nd help; every page 0 console errors. Cache version `?v=20261203c`.
+
+## 2026-12-03 (3) - G1: the hand on the +, the table smaller while adding
+| Asked | Status | How it is built |
+|---|---|---|
+| "in g1 the hand nudge on the plus button … should be on the plus icon, but its hiding the plus icon" | ✅ | `placeNudge`: on a + / − button the fingertip rests on the circle's lower rim - the sign stays seen (every + : T-pages, G1) |
+| "the blocks in this page still looks small … when adding the blocks the table should get little smaller to adjust the plus buttons and after adding all the blocks, the table size gets increase" | ✅ | `zoomLayer`: G1's table is now G2-G4's size; while the + buttons stand under it, it and its written sum show at 0.82x (the buttons and the hand fit under it); once both numbers are built it grows to full size (rods 134 tall) for the tapping - and the new ten's carry row |
+Verified in the browser (muted): G1 at the build (the + seen above the fingertip, the buttons under the smaller table) and after it (the full table); G1 / T2 played through; 0 console errors. Cache version `?v=20261203d`.
+
+## 2026-12-03 (4) - P2 / P3 as the user's screenshot; every page centred
+| Asked | Status | How it is built |
+|---|---|---|
+| "for the p2/p3 the screen should look like this, the element should be align and position like this" | ✅ | The 2nd help: the written sum at the top, its answer boxes under the line; the table (613 wide) at their left and the keypad at their right, both their tops on the sum's line; 24px from the table to the line, 39 from the line to the keypad; the three centred on the page |
+| "in each page all the elements should be centered aligned currently most elements are left aligned" | ✅ | Measured (the content's box against the stage's centre, 666) and moved: T1 / T2 / T4 +27; G1-G3 table + written sum (were ~125px left); G4 its own layout - table, sum and keypad centred together; G2 / G3's cards screen; P1's helps (+100); P2 / P3 before help (the sum + keypad, -45). Now each within ~30px (T3 stays 32px right - centred, the table's corner would meet Swiftee's raised hand; T1 was already) |
+Verified in the browser (muted): each page measured before and after, P2's 2nd help against the screenshot; every page 0 console errors. Cache version `?v=20261203f`.
+
+## 2026-12-03 (5) - the block-tap sound ; the typing pages' 1st wrong answer
+| Asked | Status | How it is built |
+|---|---|---|
+| "extract the same sfx that is used for blocks tapping from the annaya's file and use in this" | ✅ | Her `transfer()` plays `sfx_block` the moment a block is tapped (the same file as her + button) and nothing when it lands: `PVSFX.block()` in `transfer` - every block tapped or moved (the helps' moves too); the landing knock and the tap tone are gone |
+| "typing wale questions me pehle wrong attempt par koi feedback nahi hai. please add vo plus highlighting feedback as you've kept for vertical addition file8" | ✅ (new lines TO GENERATE) | P2 / P3's 1st wrong answer (it was a wiggle only): File8's line with the digits lit as named - `vo_p2r_h1` «ध्यान से देखिए— 7 इकाई और 4 इकाई; 4 दहाई और 3 दहाई। अब सही जोड़ टाइप करिए।», `vo_p3r_h1` «… 7 इकाई और 6 इकाई; 2 दहाई और 6 दहाई। …» (TO GENERATE); until recorded «ध्यान से देखिए, क्या इकाइयों से नई दहाई बन रही है?» with both ones digits lit on «इकाइयों», the tens on «नई दहाई»; again on inactivity. G4's 1st help «ब्लॉक्स को गिनिए…»: the sum row's tens, then ones, beat with it |
+Verified in the browser (muted): a block tap plays sfx_block only; P2's 1st wrong - the line with 7 and 4 lit, again on inactivity; G4's 1st help; every page 0 console errors. Cache version `?v=20261203h`.
+
+## 2026-12-03 (6) - G4 centred, clear of the band ; the new VOs
+| Asked | Status | How it is built |
+|---|---|---|
+| G4: "its upper part still gets hidden behind the instruction panel and its not centered aligned" | ✅ | G4 now has G1-G3's centred table (it stood left all along for a keypad that comes only at the end - and its top-left corner went under Swiftee's circle in the band); as the typing starts the table + written sum slide left and shrink to 0.9x (`zoomLayer.move`), 8px down, so the keypad fits beside them - the three centred, the table's corner clear of the band. Measured: tapping 3-4px from the centre, with the keypad 1-3px |
+| "I've added new VOs so implement those as well" | ✅ | `vo_p2r_h1`, `vo_p3r_h1` (the user's .wav, kept in `vo_recordings/2026-12-03/`) finished by `tools/build_vo.py --from`: P2 / P3's 1st wrong answer now says them, each digit lit as it is named (cues measured from the clips); `vo_is_96` still TO GENERATE |
+Verified in the browser (muted): G4 before / with the keypad measured and screenshotted; P2's 1st wrong - the new line, its digits lit; every page 0 console errors. Cache version `?v=20261203j`.

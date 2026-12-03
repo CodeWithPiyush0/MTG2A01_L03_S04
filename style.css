@@ -8,7 +8,7 @@
 @font-face{font-family:'Baloo 2';font-style:normal;font-weight:800;font-display:swap;src:url(assets/fonts/baloo2-800.woff2) format('woff2');}
 
 :root{
-  --bg:#FAF7F1;   /* THE ONE page/stage background — off-white (whisper-warm so white cards stay visible). Change it HERE and it changes everywhere; no theme may override the stage background. Pure white = #FFFFFF. */
+  --bg:#FFFFFF;   /* (lead review 2026-12-03: "the main bg of this file should be white not shade of white"; was #FAF7F1) */   /* THE ONE page/stage background — off-white (whisper-warm so white cards stay visible). Change it HERE and it changes everywhere; no theme may override the stage background. Pure white = #FFFFFF. */
   --navy:#0B3D8C; --navy-dk:#072A6A;
   --band-bg:#CBE8FF; --band-edge:#FFFFFF;                  /* r4/F6 DS: pill is #CBE8FF with a WHITE border */
   --cream:#FFF6D8; --cream-edge:#F0E5C8;
@@ -1129,7 +1129,7 @@ body.is-start .phase-gate{background:rgba(57,55,55,.6) !important;}
 
 /* --- [03] page background = approved palette. Supersedes the HI01 #47BCFD
        ground copied in the parity pass. --- */
-body,body.is-start{background:#F2F7FA;}
+body{background:#FFFFFF;} body.is-start{background:#F2F7FA;}   /* (white round the stage too - lead review 2026-12-03; the cover keeps its own) */
 .start-bg{background-color:#F2F7FA;}
 
 /* --- [03] landing mascot: REVERTED to HI01H01_L02_S04 parity - 208px, left -24,
@@ -1788,17 +1788,16 @@ body.is-start .sg-sky{
 .tut-card.tc-pv .tut-content{position:relative;}
 /* a bigger working area on the pv tutorial card: it grows into the stage's spare top / bottom margin (the slide-stage
    pads 96 / 92) so the sum table clears the card's bottom border - the tables keep their size */
-.tut-card.tc-pv{margin:-20px 0 -40px;}
+.tut-card.tc-pv{margin:-78px 0 -80px;}   /* (lead review 2026-12-03: taller - top 18, bottom 738; was -20 / -40) */
+.stage.tut .nav-btn,.stage.tut .nav-btn.active{bottom:33px;}   /* (the → button down with the card's bottom) */
 /* the first screen's scene is each game's own village art (assets/bg_landing_soft2.webp - a new name, so no browser keeps the old room): shown whole-width and
    cropped top / bottom (not stretched into the 2.5:1 card), and the old room art's lamp glow + lens flare are off */
 .sg-card::before{background-image:url("assets/bg_landing_game.webp") !important;background-size:cover !important;background-position:center 40% !important;}
 .sg-fx .sg-lamp,.sg-fx .sg-sun{display:none;}
 .pv-stage{position:absolute;width:1333px;height:750px;pointer-events:none;z-index:2;}
 .pv-stage > *{position:absolute;pointer-events:auto;}
-/* the end celebration's arrow: shown as it is, but takes no tap (user 2026-12-01: "the next button should not be tapable … do not
-   make it disable") */
-#endBtn{pointer-events:none !important;cursor:default !important;}
-.pv-stage > .pv-grow > *{position:absolute;}   /* (P1's 2nd help: the sum row and its blocks grown together in one layer - app.js growSolo, as File8 2026-12-01) */
+.pv-stage > .pv-grow > *,.pv-zoom > .pv-grow > *{position:absolute;}
+.pv-stage > .pv-zoom > *{position:absolute;pointer-events:auto;}   /* (G1's table in a layer shown smaller while the + buttons are up - app.js zoomLayer, as File8 2026-12-03) */   /* (P1's 2nd help: the sum row and its blocks grown together in one layer - app.js growSolo, as File8 2026-12-01) */
 .pv-hide{opacity:0 !important;pointer-events:none !important;}
 .pv-gone{opacity:0 !important;pointer-events:none !important;transition:opacity .45s ease-out !important;}
 .pv-pop{animation:pvPop .45s cubic-bezier(.3,1.6,.5,1) both;}
@@ -2668,7 +2667,7 @@ body.spk-done .audio-chip,body.spk-done .tut-audio,body.spk-done .sg-vo,
 .dev-nav-mute.on{background:#b5452f;}
 .dev-nav-mute.on:hover{background:#cf5638;}
 /* user 2026-11-20 (as File6, "increase little space between the words of title"): the cover title's words a little further apart */
-.sg-title.sg-wall .sgw-t,.sg-title.sg-wall .sgw-b{word-spacing:.12em;}
+.sg-title.sg-wall .sgw-t,.sg-title.sg-wall .sgw-b{word-spacing:.12em;letter-spacing:0;}   /* (no letter-spacing: it split a word's top line - «संख्या ओं» - lead review 2026-12-03) */
 
 /* ===== user 2026-11-20 - File6's lead review, for this file ===== */
 /* only the दहाई / इकाई WORD lights (a warm glow and a pop), not the head strip */
